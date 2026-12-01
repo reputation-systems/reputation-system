@@ -30,9 +30,10 @@ export { create_profile_with_signer, create_profile_chained } from './create_pro
 
 // --- Read / fetch helpers ---
 export {
-    fetchTypeNfts,
     searchBoxes,
-    getTimestampFromBlockId
+    getTimestampFromBlockId,
+    resolveProofContents,
+    resolveBoxContent
 } from './fetch';
 export { fetchAllUserProfiles, fetchAllProfiles, convertToRPBox } from './profileFetch';
 
@@ -42,9 +43,6 @@ export {
     ergo_tree_address,
     ergo_tree,
     ergo_tree_hash,
-    digital_public_good_ergo_tree,
-    digital_public_good_contract_hash,
-    PROFILE_TYPE_NFT_ID,
     PROFILE_TOTAL_SUPPLY
 } from './envs';
 
@@ -61,5 +59,31 @@ export {
     SString
 } from './utils';
 
+// --- Descriptors and opinion types ---
+export {
+    parseDescriptor,
+    serializeDescriptor,
+    formalDigest,
+    formalValue,
+    opinionTypeFromDescriptor,
+    typeRegistry,
+    unknownType,
+    BUILTIN_TYPES,
+    REPUTATION_PROFILE_TYPE_ID,
+    PROOF_BY_TOKEN_TYPE_ID,
+    PLAIN_TEXT_TYPE_ID,
+    reputation_proof_descriptor,
+    protocol_ergo_tree
+} from './descriptors';
+export {
+    MAX_INLINE_CONTENT_BYTES,
+    encodeContent,
+    resolveContent,
+    parseR6,
+    r6Hex,
+    digestOf
+} from './registers';
+export type { ContentStore, ContentOptions, ContentMode } from './registers';
+
 // --- Types ---
-export type { ReputationProof, RPBox, TypeNFT, ApiBox } from './ReputationProof';
+export type { ReputationProof, RPBox, OpinionType, ApiBox } from './ReputationProof';

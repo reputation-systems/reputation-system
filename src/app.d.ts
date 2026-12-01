@@ -14,4 +14,9 @@ declare module '*.es' {
 	export default content;
 }
 
+declare module '*.descriptor' {
+	const content: string;
+	export default content;
+}
+
 export {};

@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { makeSigner, fetchMainBox } from './lib.mjs';
+import { REPUTATION_PROFILE_TYPE_ID, r6Hex } from 'reputation-system/node';
 
 describe('makeSigner', () => {
   const saved = { ...process.env };
@@ -51,7 +52,7 @@ describe('fetchMainBox', () => {
 
   it('shapes an explorer box into the RPBox create_opinion expects', async () => {
     const boxId = 'a'.repeat(64);
-    const typeNftId = 'ffce59c01b9c0c245005f9c2daf817607e912a3ececd5f61aaba48d30230f60c';
+    const typeId = REPUTATION_PROFILE_TYPE_ID;
     const reputationTokenId = 'b'.repeat(64);
 
     globalThis.fetch = vi.fn(async (url) => {
@@ -65,10 +66,10 @@ describe('fetchMainBox', () => {
           creationHeight: 800000,
           assets: [{ tokenId: reputationTokenId, amount: '1000' }],
           additionalRegisters: {
-            R4: { serializedValue: '0e20' + typeNftId, renderedValue: typeNftId },
+            R4: { serializedValue: '0e20' + typeId, renderedValue: typeId },
             R5: { serializedValue: '0e20' + reputationTokenId, renderedValue: reputationTokenId },
-            R6: { serializedValue: '0400', renderedValue: 'false' },
-            R8: { serializedValue: '0401', renderedValue: 'true' }
+            R6: { serializedValue: r6Hex(false, false), renderedValue: '(false, false)' },
+            R8: { serializedValue: '0101', renderedValue: 'true' }
           },
           index: 0,
           transactionId: 'c'.repeat(64)
@@ -77,12 +78,31 @@ describe('fetchMainBox', () => {
     });
 
     const main_box = await fetchMainBox(boxId);
-    expect(main_box.type.tokenId).to.equal(typeNftId);
+    expect(main_box.type.id).to.equal(typeId);
+    expect(main_box.type.name).to.equal('reputation-profile');
     expect(main_box.token_id).to.equal(reputationTokenId);
     expect(main_box.token_amount).to.equal(1000);
-    expect(main_box.box.additionalRegisters.R4).to.equal('0e20' + typeNftId);
+    expect(main_box.box.additionalRegisters.R4).to.equal('0e20' + typeId);
     expect(main_box.is_locked).to.equal(false);
+    expect(main_box.content_mode).to.equal('inline');
     expect(main_box.polarization).to.equal(true);
+  });
+
+  it('rejects a box of the old contract (R6 is a Boolean)', async () => {
+    const boxId = 'a'.repeat(64);
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        boxId, value: '1', ergoTree: '00', creationHeight: 1, index: 0, transactionId: 'c'.repeat(64),
+        assets: [{ tokenId: 'b'.repeat(64), amount: '1' }],
+        additionalRegisters: {
+          R4: { serializedValue: '0e20' + REPUTATION_PROFILE_TYPE_ID, renderedValue: REPUTATION_PROFILE_TYPE_ID },
+          R5: { serializedValue: '0e00', renderedValue: '' },
+          R6: { serializedValue: '0100', renderedValue: 'false' }
+        }
+      })
+    }));
+    await expect(fetchMainBox(boxId)).rejects.toThrow(/not a valid box/);
   });
 
   it('rejects a non-hex box id without hitting the network', async () => {

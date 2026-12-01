@@ -1,0 +1,22 @@
+tags: proof-by-token, proof pointer
+
+An opinion of one reputation proof about another reputation proof. The object is the id
+of the proof token that the opinion is about. The weight of the box is the part of the
+reputation of the first proof that the opinion gives to the second proof.
+
+A reader that computes a reputation follows the object: it gets the boxes of the proof
+that the object names, and counts their opinions with the weight of this box. The reader
+decides how many levels it follows, so a loop of proofs does not make it run for ever.
+
+A positive opinion says that the first proof trusts the second proof. A negative opinion
+says that it does not.
+
+The content is empty, or a UTF-8 text that says why the owner gives this opinion.
+
+=== formal
+about=the trust of one reputation proof in another reputation proof: positive, it trusts it; negative, it does not
+class=opinion-type
+content=empty, or the UTF-8 bytes of a text that says why the owner gives this opinion
+name=proof-by-token
+object=the bytes of the id of the proof token that the opinion is about
+reader=a reader that follows the object limits the number of levels that it follows, and does not follow the id of its own proof token

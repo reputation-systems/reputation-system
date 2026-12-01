@@ -37,6 +37,8 @@ import * as path from "path";
 import { stringToBytes } from "@scure/base";
 import { hexToBytes } from "$lib/utils";
 import { create_opinion_with_signer } from "$lib/create_opinion";
+import { REPUTATION_PROFILE_TYPE_ID, PLAIN_TEXT_TYPE_ID } from "$lib/descriptors";
+import { r6Hex, digestOf, type ContentStore } from "$lib/registers";
 import { SeedSigner, UnsignedSigner, type Signer, type SignerResult } from "$lib/signer";
 
 function uint8ArrayToHex(bytes: Uint8Array): string {
@@ -54,14 +56,8 @@ function getR7(party: Party): string {
   return SColl(SByte, bytes).toHex();
 }
 
-// --- Compile the real contracts (same substitution as envs.ts) ---
-const contractsDir = path.resolve(__dirname, "../src/lib/contracts");
-const DPG_SOURCE = fs.readFileSync(path.join(contractsDir, "digital_public_good.es"), "utf-8");
-const digitalPublicGoodErgoTree = compile(DPG_SOURCE, { version: 1 });
-const dpgHash = uint8ArrayToHex(blake2b256(digitalPublicGoodErgoTree.bytes));
-const RP_SOURCE = fs
-  .readFileSync(path.join(contractsDir, "reputation_proof.es"), "utf-8")
-  .replace("`+DIGITAL_PUBLIC_GOOD_SCRIPT_HASH+`", dpgHash);
+// --- Compile the real contract (the script of the descriptor, without change) ---
+const RP_SOURCE = fs.readFileSync(path.resolve(__dirname, "../src/lib/contracts/reputation_proof.es"), "utf-8");
 const reputationProofErgoTree = compile(RP_SOURCE, { version: 1 });
 
 /** A Signer backed by a mock-chain party — proves the seam without a browser. */
@@ -87,11 +83,9 @@ describe("Signer abstraction", () => {
   let mockChain: MockChain;
   let creator: Party;
   let reputationProofContract: Party;
-  let dpgContract: Party;
-  let typeNftBox: Box<Amount>;
-  const typeNftId = "01c236e723a189c99e9c9380dc48a6058e888c88e9a107df1c0519d0a5bf838e";
+  // R4 is the digest of the formal of the type: no NFT and no data input.
+  const typeId = PLAIN_TEXT_TYPE_ID;
   const reputationTokenId = uint8ArrayToHex(blake2b256(stringToBytes("utf8", "main-box-token")));
-  const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
     mockChain = new MockChain({ height: 800_000 });
@@ -99,22 +93,6 @@ describe("Signer abstraction", () => {
     creator.addBalance({ nanoergs: 100_000_000n });
 
     reputationProofContract = mockChain.addParty(reputationProofErgoTree.toHex(), "RPContract");
-    dpgContract = mockChain.addParty(digitalPublicGoodErgoTree.toHex(), "DPGContract");
-
-    // Type NFT box (data input the contract requires).
-    dpgContract.addUTxOs({
-      creationHeight: mockChain.height,
-      ergoTree: digitalPublicGoodErgoTree.toHex(),
-      value: SAFE_MIN_BOX_VALUE,
-      assets: [{ tokenId: typeNftId, amount: 1n }],
-      additionalRegisters: {
-        R4: SString("Skill Type"),
-        R5: SString("A type for testing."),
-        R6: SString("https://schema.org/CreativeWork"),
-        R7: booleanToSerializer(true),
-      },
-    });
-    typeNftBox = dpgContract.utxos.toArray()[0];
 
     // Main reputation-proof box owned by the creator (the "profile" main box),
     // R5 points to its own reputation token (a SELF box).
@@ -124,44 +102,17 @@ describe("Signer abstraction", () => {
       value: SAFE_MIN_BOX_VALUE,
       assets: [{ tokenId: reputationTokenId, amount: 1000n }],
       additionalRegisters: {
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(REPUTATION_PROFILE_TYPE_ID) ?? "").toHex(),
         R5: SColl(SByte, hexToBytes(reputationTokenId) ?? "").toHex(),
-        R6: booleanToSerializer(false),
+        R6: r6Hex(false, false),
         R7: getR7(creator),
         R8: booleanToSerializer(true),
         R9: SString(JSON.stringify({ name: "creator profile" })),
       },
     });
-
-    // Stub the Type-NFT data-input fetch create_opinion performs.
-    globalThis.fetch = (async (url: any) => {
-      const u = String(url);
-      if (u.includes(`/boxes/byTokenId/${typeNftId}`)) {
-        const b = typeNftBox as any;
-        return {
-          ok: true,
-          json: async () => ({
-            items: [
-              {
-                boxId: b.boxId,
-                value: b.value.toString(),
-                ergoTree: b.ergoTree,
-                creationHeight: b.creationHeight,
-                assets: b.assets.map((a: any) => ({ tokenId: a.tokenId, amount: a.amount.toString() })),
-                additionalRegisters: b.additionalRegisters,
-                index: b.index ?? 0,
-                transactionId: b.transactionId,
-              },
-            ],
-          }),
-        } as any;
-      }
-      throw new Error(`unexpected fetch in test: ${u}`);
-    }) as any;
   });
 
   afterEach(() => {
-    globalThis.fetch = originalFetch;
     mockChain.reset();
   });
 
@@ -179,12 +130,14 @@ describe("Signer abstraction", () => {
         transactionId: mainProofBox.transactionId,
       },
       box_id: mainProofBox.boxId,
-      type: { tokenId: typeNftId },
+      type: { id: REPUTATION_PROFILE_TYPE_ID },
       token_id: reputationTokenId,
       token_amount: 1000,
       object_pointer: reputationTokenId,
       is_locked: false,
       polarization: true,
+      content_mode: "inline",
+      content_digest: null,
       content: {},
     };
 
@@ -193,7 +146,7 @@ describe("Signer abstraction", () => {
       signer,
       "https://api.ergoplatform.com",
       10, // token_amount for the new opinion
-      typeNftId,
+      typeId,
       "skill-object-pointer",
       true,
       { rating: "great skill", source_hash: "abc123" },
@@ -208,8 +161,68 @@ describe("Signer abstraction", () => {
     const opinionBox = boxes.find((b) => b.assets[0]?.amount === 10n);
     expect(opinionBox, "opinion box with 10 reputation tokens exists").to.not.be.undefined;
     expect(opinionBox!.additionalRegisters.R4).to.equal(
-      SColl(SByte, hexToBytes(typeNftId) ?? "").toHex()
+      SColl(SByte, hexToBytes(typeId) ?? "").toHex()
     );
+    expect(opinionBox!.additionalRegisters.R6).to.equal(r6Hex(false, false));
+  });
+
+  function mainBoxOf(): any {
+    const b = reputationProofContract.utxos.toArray()[0] as any;
+    return {
+      box: {
+        boxId: b.boxId,
+        value: b.value.toString(),
+        assets: b.assets.map((a: any) => ({ tokenId: a.tokenId, amount: a.amount.toString() })),
+        ergoTree: b.ergoTree,
+        creationHeight: b.creationHeight,
+        additionalRegisters: b.additionalRegisters,
+        index: b.index ?? 0,
+        transactionId: b.transactionId,
+      },
+      box_id: b.boxId,
+      type: { id: REPUTATION_PROFILE_TYPE_ID },
+      token_id: reputationTokenId,
+      token_amount: 1000,
+      object_pointer: reputationTokenId,
+      is_locked: false,
+      polarization: true,
+      content_mode: "inline",
+      content_digest: null,
+      content: {},
+    };
+  }
+
+  it("puts the digest in R9 and publishes the content in mode id (content too large for a box)", async () => {
+    const published = new Map<string, Uint8Array>();
+    const store: ContentStore = {
+      async publish(bytes, digest) { published.set(digest, bytes); },
+      async resolve(digest) { return published.get(digest) ?? null; },
+    };
+    const large = "x".repeat(5000);
+
+    const result = await create_opinion_with_signer(
+      new MockSigner(mockChain, creator),
+      "https://api.ergoplatform.com",
+      10, typeId, "large-object", true, large, true, mainBoxOf(),
+      { content_store: store }, // mode auto: 5000 bytes do not fit, so it selects mode id
+    );
+
+    expect(result.kind).to.equal("submitted");
+    const opinionBox = reputationProofContract.utxos.toArray().find((b) => b.assets[0]?.amount === 10n)!;
+    const digest = digestOf(stringToBytes("utf8", large));
+    expect(opinionBox.additionalRegisters.R6).to.equal(r6Hex(true, true));
+    expect(opinionBox.additionalRegisters.R9).to.equal(SColl(SByte, hexToBytes(digest) ?? new Uint8Array()).toHex());
+    expect(published.has(digest)).to.be.true;
+  });
+
+  it("refuses a large content in mode auto when there is no content store", async () => {
+    await expect(
+      create_opinion_with_signer(
+        new MockSigner(mockChain, creator),
+        "https://api.ergoplatform.com",
+        10, typeId, "large-object", true, "x".repeat(5000), false, mainBoxOf(),
+      ),
+    ).rejects.toThrow(/content_store/);
   });
 });
 

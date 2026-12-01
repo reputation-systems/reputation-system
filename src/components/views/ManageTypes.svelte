@@ -1,37 +1,25 @@
 <script lang="ts">
-    import { onMount, onDestroy, createEventDispatcher } from "svelte";
-    import { digital_public_good_ergo_tree } from "$lib/envs";
-    import { SString } from "$lib/utils";
-    import {
-        TransactionBuilder,
-        OutputBuilder,
-        SAFE_MIN_BOX_VALUE,
-        RECOMMENDED_MIN_FEE_VALUE,
-        SBool,
-    } from "@fleet-sdk/core";
-    import type { TypeNFT } from "$lib/ReputationProof";
+    import { onMount, onDestroy } from "svelte";
+    import { registerType } from "$lib/store";
+    import { parseDescriptor, serializeDescriptor } from "$lib/descriptors";
+    import type { OpinionType } from "$lib/ReputationProof";
 
-    export let types: Map<string, TypeNFT>;
+    export let types: Map<string, OpinionType>;
 
-    const dispatch = createEventDispatcher();
-
-    // --- Component State ---
-    let isLoading = false; // Types are passed as prop, so initially not loading unless parent says so.
-    let error = "";
     let isFormCollapsed = false;
 
     // --- Form State ---
-    let newTypeName = "";
-    let newTypeDescription = "";
-    let newTypeSchema = "";
-    let isReputationProof = false;
-    let isCreating = false;
+    // A type has no deployment: its id is the digest of its formal. The tags and the prose
+    // give context to a person and are not a part of the id.
+    let newTags = "";
+    let newProse = "";
+    let newFormal = "name=\nclass=opinion-type\nabout=\nobject=\ncontent=";
+    let isRepProof = false;
     let creationError = "";
     let creationSuccessMessage = "";
 
     // --- Logic for Collapsible Form ---
     const handleScroll = () => {
-        // This logic is now correct.
         if (window.scrollY > 20) {
             isFormCollapsed = true;
         } else if (window.scrollY < 5) {
@@ -47,63 +35,34 @@
         window.removeEventListener("scroll", handleScroll);
     });
 
-    // --- Handle Creation of a New Type NFT ---
-    async function createNewType() {
-        if (!newTypeName || isCreating) return;
-        isCreating = true;
+    function descriptorText(): string {
+        return serializeDescriptor({
+            tags: newTags.split(",").map((t) => t.trim()).filter(Boolean),
+            prose: newProse,
+            formal: newFormal.replace(/\n+$/, ""),
+        });
+    }
+
+    // The id that the formal gives, shown before the user adds it.
+    $: previewId = (() => {
+        try {
+            return parseDescriptor(descriptorText()).digest;
+        } catch {
+            return "";
+        }
+    })();
+
+    // --- Add a type: it goes in the registry of this browser ---
+    function addType() {
         creationError = "";
         creationSuccessMessage = "";
-
         try {
-            // @ts-ignore - ergo is globally available
-            const height = await ergo.get_current_height();
-            // @ts-ignore
-            const inputs = await ergo.get_utxos();
-            // @ts-ignore
-            const change_address = await ergo.get_change_address();
-            const newTypeOutput = new OutputBuilder(
-                SAFE_MIN_BOX_VALUE,
-                digital_public_good_ergo_tree,
-            );
-            newTypeOutput.mintToken({ amount: 1n, decimals: 0 });
-
-            newTypeOutput.setAdditionalRegisters({
-                R4: SString(newTypeName),
-                R5: SString(newTypeDescription),
-                R6: SString(newTypeSchema),
-                R7: SBool(isReputationProof),
-            });
-            const unsignedTransaction = await new TransactionBuilder(height)
-                .from(inputs)
-                .to(newTypeOutput)
-                .sendChangeTo(change_address)
-                .payFee(RECOMMENDED_MIN_FEE_VALUE)
-                .build();
-            const eip12UnsignedTransaction =
-                await unsignedTransaction.toEIP12Object();
-
-            // @ts-ignore
-            const signedTransaction = await ergo.sign_tx(
-                eip12UnsignedTransaction,
-            );
-            // @ts-ignore
-            const txId = await ergo.submit_tx(signedTransaction);
-            creationSuccessMessage = `Type NFT created successfully! Tx ID: ${txId}`;
-
-            newTypeName = newTypeDescription = newTypeSchema = "";
-            isReputationProof = false;
-
-            // Notify parent to refresh types
-            dispatch("refresh");
+            const type = registerType(descriptorText(), isRepProof);
+            creationSuccessMessage = `Type added. Its id (R4) is ${type.id}`;
+            newTags = newProse = "";
+            isRepProof = false;
         } catch (e: any) {
-            console.error("Type creation failed:", e);
-            creationError =
-                e.message || "An error occurred during transaction creation.";
-            if (typeof e.info === "string") {
-                creationError += `\nDetails: ${e.info}`;
-            }
-        } finally {
-            isCreating = false;
+            creationError = e.message || "The descriptor is not valid.";
         }
     }
 
@@ -135,47 +94,40 @@
 <div class="types-container">
     <div class="form-box" class:collapsed={isFormCollapsed}>
         <h2 class="form-title">
-            Create a New Type
+            Add a Type
             <div
                 class="info-tooltip"
-                title="A Type NFT is a unique, immutable standard on the blockchain. It defines the rules and meaning for profiles or other reputation boxes that reference it."
+                title="An opinion type is identified by the digest of its formal. It needs no token and no deployment: any formal can go on the ledger. A reader only uses the opinions whose formal it knows."
             >
                 <i class="fas fa-question-circle"></i>
             </div>
         </h2>
         <p class="form-description">
-            Define a new, immutable type standard for the ecosystem. This will
-            mint a unique NFT.
+            Write the descriptor of a type: tags, prose and formal. The id of the
+            type is the digest of the formal only. It is kept in this browser.
         </p>
-        <form class="form" on:submit|preventDefault={createNewType}>
+        <form class="form" on:submit|preventDefault={addType}>
             <div class="form-grid">
                 <input
                     class="form-input full-width"
-                    bind:value={newTypeName}
-                    placeholder="Type Name (e.g., Web URL)"
+                    bind:value={newTags}
+                    placeholder="Tags, separated by commas. The first tag is the name."
                     required
-                    disabled={isCreating}
                 />
                 <textarea
                     class="form-input"
-                    bind:value={newTypeDescription}
-                    placeholder="Short Description..."
+                    bind:value={newProse}
+                    placeholder="Prose: what the type is for, in context..."
                     required
-                    rows="2"
-                    disabled={isCreating}
+                    rows="4"
                 ></textarea>
-                <input
+                <textarea
                     class="form-input"
-                    bind:value={newTypeSchema}
-                    placeholder="Schema URI (optional, e.g., https://...)"
-                    disabled={isCreating}
-                />
-                <div
-                    class="info-tooltip"
-                    title="The Schema URI links to a machine-readable definition (like JSON-LD or IPFS) of the data structure expected in profiles or boxes of this type."
-                >
-                    <i class="fas fa-question-circle"></i>
-                </div>
+                    bind:value={newFormal}
+                    placeholder="Formal: lines of key=value"
+                    required
+                    rows="6"
+                ></textarea>
             </div>
 
             <div class="checkbox-container">
@@ -183,23 +135,24 @@
                     type="checkbox"
                     id="is-reputation-proof"
                     class="form-checkbox"
-                    bind:checked={isReputationProof}
-                    disabled={isCreating}
+                    bind:checked={isRepProof}
                 />
                 <label for="is-reputation-proof"
-                    >Is this type for a Profile?
+                    >The object is the id of another proof token
                     <div
                         class="info-tooltip"
-                        title="If checked, this type identifies a profile. If unchecked, it's a general-purpose standard NFT."
+                        title="If checked, the reputation is computed by following the object to the proof that it names."
                     >
                         <i class="fas fa-question-circle"></i>
                     </div>
                 </label>
             </div>
 
-            <button class="form-button" type="submit" disabled={isCreating}>
-                {#if isCreating}Creating...{:else}Create Type NFT{/if}
-            </button>
+            {#if previewId}
+                <p class="type-id" title={previewId}>ID: {previewId}</p>
+            {/if}
+
+            <button class="form-button" type="submit">Add Type</button>
 
             {#if creationError}
                 <p class="error-message">{creationError}</p>
@@ -211,45 +164,39 @@
     </div>
 
     <div class="list-area">
-        <h3 class="list-title">Existing Types ({types.size})</h3>
+        <h3 class="list-title">Known Types ({types.size})</h3>
         <div class="list-container">
-            {#if isLoading}
-                <div class="loader"></div>
-                <p>Loading on-chain types...</p>
-            {:else if error}
-                <p class="error-message">{error}</p>
-            {:else if types.size > 0}
+            {#if types.size > 0}
                 <ul class="types-list">
-                    {#each Array.from(types.values()) as type (type.tokenId)}
+                    {#each Array.from(types.values()) as type (type.id)}
                         <li class="type-item">
                             <div class="type-header">
-                                <span class="type-name">{type.typeName}</span>
+                                <span class="type-name">{type.name}</span>
                                 <div class="version-wrapper">
                                     {#if type.isRepProof}
-                                        <span class="proof-tag">Profile</span>
+                                        <span class="proof-tag">Proof pointer</span>
                                     {/if}
                                 </div>
                             </div>
                             <p class="type-description">{type.description}</p>
-                            {#if type.schemaURI}
-                                <p class="type-schema">
-                                    Schema: <a
-                                        href={type.schemaURI}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        >{type.schemaURI}</a
-                                    >
-                                </p>
+                            {#if type.tags.length > 0}
+                                <p class="type-schema">Tags: {type.tags.join(", ")}</p>
+                            {/if}
+                            {#if type.prose}
+                                <details>
+                                    <summary>Prose and formal</summary>
+                                    <p class="type-description" style="white-space: pre-wrap">{type.prose}</p>
+                                    <pre class="type-description">{type.formal}</pre>
+                                </details>
                             {/if}
                             <div class="type-footer">
-                                <span class="type-id" title={type.tokenId}
-                                    >ID: {type.tokenId}</span
+                                <span class="type-id" title={type.id}
+                                    >ID: {type.id}</span
                                 >
                                 <button
                                     class="copy-button"
-                                    on:click={() =>
-                                        copyToClipboard(type.tokenId)}
-                                    title="Copy Token ID"
+                                    on:click={() => copyToClipboard(type.id)}
+                                    title="Copy the id (R4)"
                                 >
                                     <i class="far fa-copy"></i>
                                 </button>
@@ -259,10 +206,7 @@
                 </ul>
             {:else}
                 <div class="no-results-box">
-                    <p>No types found.</p>
-                    <span class="no-results-hint"
-                        >Be the first to create one!</span
-                    >
+                    <p>No types known.</p>
                 </div>
             {/if}
         </div>

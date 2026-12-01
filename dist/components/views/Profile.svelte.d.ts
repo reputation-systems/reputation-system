@@ -7,7 +7,7 @@ declare const __propDef: {
         userProfiles?: ReputationProof[] | undefined;
         connected: boolean;
         explorer_uri?: string | undefined;
-        profile_type_nft_id?: string | undefined;
+        profile_type_id?: string | undefined;
         title?: string | undefined;
         showDidacticInfo?: boolean | undefined;
         visibleTokenTypes?: string[] | null | undefined;

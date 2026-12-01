@@ -22,7 +22,6 @@
     } from "$lib/store";
     import {
         updateReputationProofList,
-        fetchTypeNfts,
     } from "$lib/fetch";
     import MasterGraphView from "$components/graph/MasterGraphView.svelte";
     import Submit from "$components/views/Submit.svelte";
@@ -112,7 +111,6 @@
 
     $: if (browser && $explorer_uri && $explorer_uri !== lastLoadedExplorerUri) {
         lastLoadedExplorerUri = $explorer_uri;
-        loadTypes();
         if ($connected) {
             loadProfile();
             loadProofs();
@@ -129,18 +127,13 @@
         wasConnected = false;
     }
 
-    async function loadTypes() {
-        const typesMap = await fetchTypeNfts($explorer_uri);
-        types.set(typesMap);
-    }
-
     async function loadProfile() {
         loadingProfiles = true;
         try {
             // A profile is any SELF opinion: a proof box whose R5 (object pointer)
             // equals its own token id (assets[0].tokenId), of ANY type. The profile's
             // type is read from R4 of that self opinion (see _buildReputationProofs),
-            // not restricted to a single hardcoded PROFILE_TYPE_NFT_ID.
+            // not restricted to a single type.
             const allProfiles = await fetchAllUserProfiles(
                 $explorer_uri,
                 true, // is_self_defined: only self-pointing proofs (R5 === tokenId)
@@ -272,7 +265,7 @@
                 </div>
             {:else if $currentPage === "types"}
                 <div class="wizard-wrapper">
-                    <ManageTypes types={$types} on:refresh={loadTypes} />
+                    <ManageTypes types={$types} />
                 </div>
             {:else if $currentPage === "settings"}
                 <Settings

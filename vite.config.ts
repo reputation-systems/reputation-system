@@ -8,7 +8,7 @@ function esRawPlugin() {
 		name: 'es-raw',
 		enforce: 'pre',
 		load(id: string) {
-			if (!id.endsWith('.es')) return null;
+			if (!id.endsWith('.es') && !id.endsWith('.descriptor')) return null;
 			const source = readFileSync(id, 'utf-8');
 			return `export default ${JSON.stringify(source)};`;
 		},
@@ -31,6 +31,7 @@ export default defineConfig({
 		esbuildOptions: {
 			loader: {
 				'.es': 'text',
+				'.descriptor': 'text',
 			},
 		},
 	},

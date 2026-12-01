@@ -10,7 +10,6 @@
     } from "@xyflow/svelte";
     import { type ReputationProof, compute } from "$lib/ReputationProof";
     import ReputationNode from "./graph/ReputationNode.svelte";
-    // Import the specific Type NFT ID from your environment variables.
 
     export let proofs: Map<string, ReputationProof>;
     export let computeDeepLevel: number;
@@ -46,7 +45,7 @@
                 type: "reputation",
                 position: { x: parentX + layoutX, y: layoutY },
                 data: {
-                    label: proof.types.map((t) => t.typeName).join(", "),
+                    label: proof.types.map((t) => t.name).join(", "),
                     tokenId: proof.token_id,
                 },
             });

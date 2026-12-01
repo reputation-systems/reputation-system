@@ -13,7 +13,7 @@ export function compute(proof, target_object_pointer) {
     return internal_compute(all_proofs, proof, target_object_pointer, get(compute_deep_level));
 }
 function internal_compute(all_proofs, proof, target_object_pointer, deep_level) {
-    console.log(`Compute (deep_level: ${deep_level}) on proof: ${proof.types.map(t => t.typeName).join(', ')} (${proof.token_id})`);
+    console.log(`Compute (deep_level: ${deep_level}) on proof: ${proof.types.map(t => t.name).join(', ')} (${proof.token_id})`);
     return proof.current_boxes.reduce((total, box) => {
         if (proof.total_amount === 0)
             return total; // Avoid division by zero
@@ -24,7 +24,10 @@ function internal_compute(all_proofs, proof, target_object_pointer, deep_level) 
     }, 0);
 }
 function computeBoxReputation(all_proofs, parent_proof, box, target_object_pointer, deep_level) {
-    if (parent_proof.types.some(t => t.typeName.includes("Proof-by-Token"))) {
+    // A reader does not use an opinion whose type it does not know.
+    if (box.type.formal === "")
+        return 0.00;
+    if (parent_proof.types.some(t => t.isRepProof)) {
         const pointed_token_id = box.object_pointer;
         if (pointed_token_id === parent_proof.token_id)
             return 0.00;

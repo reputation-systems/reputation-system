@@ -1,7 +1,9 @@
-import { type RPBox, type ReputationProof, type TypeNFT } from "$lib/ReputationProof";
-import { hexToBytes, hexToUtf8, serializedToRendered, SString, parseCollByteToHex } from "$lib/utils";
-import { digital_public_good_contract_hash, ergo_tree, ergo_tree_hash, explorer_uri } from "./envs";
+import { type RPBox, type ReputationProof, type OpinionType } from "$lib/ReputationProof";
+import { hexToBytes, serializedToRendered, SString } from "$lib/utils";
+import { ergo_tree, ergo_tree_hash } from "./envs";
 import { ErgoAddress, SByte, SColl, SBool } from "@fleet-sdk/core";
+import { convertToRPBox } from "./profileFetch";
+import { parseR6, resolveContent, type ContentStore } from "./registers";
 import { hexOrUtf8ToBytes } from "./utils";
 import { stringToBytes } from "@scure/base";
 
@@ -15,18 +17,6 @@ type ApiBox = {
     };
     index: number; transactionId: string;
 };
-
-function parseTypeReputationFlag(value: unknown): boolean {
-    if (typeof value === "boolean") return value;
-    if (typeof value === "number") return value !== 0;
-
-    if (typeof value === "string") {
-        const normalized = value.trim().toLowerCase();
-        return normalized === "true" || normalized === "1";
-    }
-
-    return false;
-}
 
 /**
  * Gets the timestamp of a block given its block ID.
@@ -55,12 +45,14 @@ export async function getTimestampFromBlockId(explorerUri: string, blockId: stri
 }
 
 /**
- * Generic search function for boxes with specific R4 and R5 values
+ * Generic search function for boxes with specific R4 and R5 values.
+ * `type_id` is the digest of the formal of the type (R4). `is_locked` is checked on the client:
+ * R6 is a pair of Booleans, and the explorer cannot filter by one of them.
  */
 export async function* searchBoxes(
     explorerUri: string,
     token_id?: string,
-    type_nft_id?: string,
+    type_id?: string,
     object_pointer?: string,
     is_locked?: boolean,
     polarization?: boolean,
@@ -71,15 +63,14 @@ export async function* searchBoxes(
 ): AsyncGenerator<ApiBox[]> {
     const registers: any = {};
 
-    if (type_nft_id) {
-        registers["R4"] = serializedToRendered(SColl(SByte, hexToBytes(type_nft_id) ?? "").toHex());
+    if (type_id) {
+        registers["R4"] = serializedToRendered(SColl(SByte, hexToBytes(type_id) ?? "").toHex());
     }
     if (object_pointer) {
         registers["R5"] = serializedToRendered(SColl(SByte, hexOrUtf8ToBytes(object_pointer) ?? "").toHex());
     }
-    if (is_locked !== undefined) {
-        registers["R6"] = serializedToRendered(SBool(is_locked).toHex());
-    }
+    // R6 is a pair (locked, id): the explorer cannot filter by one of its Booleans.
+    // `is_locked` is checked on each box after the search.
     if (owner_ergotree) {
         const userAddress = ErgoAddress.fromBase58(owner_ergotree);
         const propositionBytes = hexToBytes(userAddress.ergoTree);
@@ -132,7 +123,10 @@ export async function* searchBoxes(
                 continue;
             }
 
-            yield jsonData.items;
+            const items: ApiBox[] = is_locked === undefined
+                ? jsonData.items
+                : jsonData.items.filter((b: ApiBox) => parseR6(b.additionalRegisters.R6?.serializedValue)?.locked === is_locked);
+            if (items.length > 0) yield items;
             totalYielded += jsonData.items.length;
             currentOffset += jsonData.items.length;
 
@@ -147,64 +141,10 @@ export async function* searchBoxes(
     }
 }
 
-export async function fetchTypeNfts(explorerUri: string): Promise<Map<string, TypeNFT>> {
-    try {
-        const fetchedTypesArray: TypeNFT[] = [];
-        let offset = 0;
-        const limit = 100;
-        let moreDataAvailable = true;
-
-        while (moreDataAvailable) {
-            const url = `${explorerUri}/api/v1/boxes/unspent/search?offset=${offset}&limit=${limit}`;
-            const body = { "ergoTreeTemplateHash": digital_public_good_contract_hash };
-            const response = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            });
-
-            if (!response.ok) {
-                moreDataAvailable = false;
-                console.error("Failed to fetch a page of type boxes from the explorer.");
-                continue;
-            }
-
-            const data = await response.json();
-            if (data.items.length === 0) {
-                moreDataAvailable = false;
-                continue;
-            }
-
-            const pageTypes = data.items.map((box: any): TypeNFT | null => {
-                if (!box.assets || box.assets.length === 0) return null;
-                return {
-                    tokenId: box.assets[0].tokenId,
-                    boxId: box.boxId,
-                    typeName: hexToUtf8(box.additionalRegisters.R4?.renderedValue || '') ?? "",
-                    description: hexToUtf8(box.additionalRegisters.R5?.renderedValue || '') ?? "",
-                    schemaURI: hexToUtf8(box.additionalRegisters.R6?.renderedValue || '') ?? "",
-                    isRepProof: parseTypeReputationFlag(box.additionalRegisters.R7?.renderedValue),
-                };
-            }).filter((t: TypeNFT | null): t is TypeNFT => t !== null);
-
-            fetchedTypesArray.push(...pageTypes);
-            offset += limit;
-        }
-
-        const typesMap = new Map(fetchedTypesArray.map(type => [type.tokenId, type]));
-        console.log(`Successfully fetched ${typesMap.size} Type NFTs.`);
-        return typesMap;
-
-    } catch (e: any) {
-        console.error("Failed to fetch and store types:", e);
-        return new Map();
-    }
-}
-
 export async function updateReputationProofList(
     explorerUri: string,
     connected: boolean,
-    availableTypes: Map<string, TypeNFT>,
+    availableTypes: Map<string, OpinionType>,
     search: string | null
 ): Promise<Map<string, ReputationProof>> {
 
@@ -259,7 +199,7 @@ export async function updateReputationProofList(
         search_bodies.push({ assets: [search] });
         // Search by R5 (string content)
         search_bodies.push({ registers: { "R5": SString(search) } });
-        // If search term is a valid token ID, search by R4 (Coll[Byte])
+        // If search term is 32 bytes in base 16, search by R4 (the digest of the formal of a type)
         if (search.length === 64 && /^[0-9a-fA-F]+$/.test(search)) {
             search_bodies.push({ registers: { "R4": SColl(SByte, hexToBytes(search) ?? "").toHex() } });
         }
@@ -322,48 +262,12 @@ export async function updateReputationProofList(
                         proofs.set(rep_token_id, proof);
                     }
 
-                    const type_nft_id_for_box = box.additionalRegisters.R4.renderedValue ?? "";
-                    let typeNftForBox = availableTypes.get(type_nft_id_for_box);
-                    if (!typeNftForBox) {
-                        typeNftForBox = { tokenId: type_nft_id_for_box, boxId: '', typeName: "Unknown Type", description: "Metadata not found", schemaURI: "", isRepProof: false };
-                    }
-
-                    let box_content: string | object | null = {};
-                    try {
-                        const rawValue = box.additionalRegisters.R9?.renderedValue;
-                        if (rawValue) {
-                            const potentialString = hexToUtf8(rawValue);
-                            try {
-                                box_content = JSON.parse(potentialString ?? "");
-                            } catch (jsonError) {
-                                box_content = potentialString;
-                            }
-                        }
-                    } catch (error) {
-                        box_content = {};
-                    }
-
-                    const object_pointer_for_box = parseCollByteToHex(box.additionalRegisters.R5?.renderedValue) ?? "";
-
-                    const current_box: RPBox = {
-                        box: {
-                            boxId: box.boxId, value: box.value, assets: box.assets, ergoTree: box.ergoTree, creationHeight: box.creationHeight,
-                            additionalRegisters: Object.entries(box.additionalRegisters).reduce((acc, [key, value]) => { acc[key] = value.serializedValue; return acc; }, {} as { [key: string]: string; }),
-                            index: box.index, transactionId: box.transactionId
-                        },
-                        box_id: box.boxId,
-                        type: typeNftForBox,
-                        token_id: rep_token_id,
-                        token_amount: Number(box.assets[0].amount),
-                        object_pointer: object_pointer_for_box,
-                        is_locked: box.additionalRegisters.R6.renderedValue === 'true',
-                        polarization: box.additionalRegisters.R8?.renderedValue === 'true',
-                        content: box_content,
-                    };
+                    const current_box = convertToRPBox(box as any, rep_token_id, availableTypes);
+                    if (!current_box) continue;
 
                     if (current_box.object_pointer === proof.token_id) {
-                        if (!proof.types.some(t => t.tokenId === typeNftForBox.tokenId)) {
-                            proof.types.push(typeNftForBox);
+                        if (!proof.types.some(t => t.id === current_box.type.id)) {
+                            proof.types.push(current_box.type);
                         }
                     }
 
@@ -400,4 +304,25 @@ export function getReputationProofFromRPBox(
     proofs: Map<string, ReputationProof>
 ): ReputationProof | undefined {
     return proofs.get(box.token_id);
+}
+
+
+/**
+ * Gets the content of the boxes of a proof that are in mode `id`, from a content store.
+ * The store gives bytes by their digest, and a box uses them only if their digest is R9.
+ * A box whose content the store cannot give keeps its content as null (unknown).
+ */
+export async function resolveProofContents(proof: ReputationProof, store: ContentStore): Promise<void> {
+    await Promise.all(
+        proof.current_boxes.map(async (box) => {
+            if (box.content_mode !== "id" || !box.content_digest || box.content !== null) return;
+            box.content = await resolveContent(box.content_digest, store);
+        }),
+    );
+}
+
+/** Gets the content of one box in mode `id` (null if the store cannot give it). */
+export async function resolveBoxContent(box: RPBox, store: ContentStore): Promise<RPBox["content"]> {
+    if (box.content_mode !== "id" || !box.content_digest) return box.content;
+    return resolveContent(box.content_digest, store);
 }

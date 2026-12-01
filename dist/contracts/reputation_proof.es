@@ -1,57 +1,51 @@
 /**
 * ===================================================================================
-* Contract for a "Reputation Token"
+* Contract for a reputation proof
 * ===================================================================================
 *
 * PURPOSE:
-* To govern a box that is part of a collection of "reputation" boxes.
-* This contract ensures that the entire collection remains coherent, that data
-* is unique, and that only the owner can authorize changes. It acts as a
-* piece of a distributed state that is validated atomically.
+* To govern a box of a reputation proof. The proof is a token. Each box of the proof
+* holds the proof token as its first token, and holds one opinion. The amount of the
+* token in the box is the weight of the opinion. The contract keeps the supply of the
+* proof token, and lets only the owner change the boxes.
+* The contract does not use a type box. R4 is the digest of the formal of the
+* opinion type, and a reader maps it to a type.
 *
 * SPENDING RULES:
 * There are two ways to spend this box:
 *
-* 1. ADMIN PATH (SIGNATURE REQUIRED):
-* a. AUTHORIZATION: The transaction must be signed by the owner (R7).
-* b. BINDING TO A STANDARD: The "Type NFT" box must be provided
-* in dataInputs[0]. The R4 register must match the token ID of that NFT.
-* c. OUTPUT RULES: Rules for uniqueness, metadata preservation,
-* and locking logic (frozen/mutable) apply.
+* 1. OWNER PATH:
+*    a. The transaction has an input with the propositionBytes of R7. The script of
+*       that input checks the signature.
+*    b. The proof boxes in the outputs have the same total amount of the proof token,
+*       at least the same total amount of each other token, and at least the same
+*       total nanoERG as the proof boxes in the inputs.
+*    c. If the box is locked (first Boolean of R6 is true), the transaction also
+*       makes a proof box with the same R4, R5, R6, R8 and R9 as this box, and at
+*       least the same amount of the proof token. So the owner cannot unlock the box,
+*       cannot change its mode, and cannot change the polarity of its opinion.
+*    d. No data input is needed.
 *
-* 2. ERG TOP-UP PATH (PUBLIC AND SIGNATURE-FREE):
-* a. ANYONE can spend this box to prevent "demurrage" (storage rent).
-* b. CONDITION: The transaction is only valid if it creates a single output box that
-* is an EXACT REPLICA of the input (same tokens, registers, and script),
-* but with an equal or greater ERG value. No other changes are allowed.
+* 2. ERG TOP-UP PATH (PUBLIC, NO SIGNATURE):
+*    Anyone can spend this box if the transaction makes exactly one box with the same
+*    ErgoTree and the proof token as its first token, and that box has the same
+*    tokens, the same registers R4 to R9, and at least the same nanoERG.
 *
-* RECOMMENDED REGISTER AND TOKEN STRUCTURE:
+* REGISTERS AND TOKENS:
 * -----------------------------------------------------------------------------------
-* Token(0): (Coll[Byte], Long) -> (repTokenId, amount)
-* - Purpose: The reputation token that this contract protects.
-*
-* R4: Coll[Byte]               -> typeNftTokenId
-* - Purpose: ID of the "Type NFT" token to which this box adheres.
-*
-* R5: Coll[Byte]               -> uniqueObjectData
-* - Purpose: Data that, together with R4, uniquely identifies this object
-* within the collection.
-*
-* R6:  Boolean                -> isLocked
-* - Purpose: Lock status
-*
-* R7: Coll[Byte]              -> propositionBytes of the owner (must be spent one box with this script to confirm ownership)
-*
-* R8: Boolean                  -> customFlag
-* - Purpose: A boolean flag for custom application logic.
-*
-* R9: Coll[Byte]               -> reserved_1
-* - Purpose: Reserved for future extensions.
+* Token(0): (Coll[Byte], Long)  -> (proofTokenId, amount); amount is the weight
+* R4: Coll[Byte]               -> digest of the formal of the opinion type
+* R5: Coll[Byte]               -> object of the opinion
+* R6: (Boolean, Boolean)       -> (locked, id)
+*                                 locked: the box is locked.
+*                                 id: false if R9 is the content, true if R9 is
+*                                 the digest of the content.
+* R7: Coll[Byte]               -> propositionBytes of the owner
+* R8: Boolean                  -> positive (true for a positive opinion)
+* R9: Coll[Byte]               -> content, or the digest of the content
 * -----------------------------------------------------------------------------------
 */
 {
-
-  val DIGITAL_PUBLIC_GOOD = fromBase16("`+DIGITAL_PUBLIC_GOOD_SCRIPT_HASH+`")
 
   // --- Path 1: Admin Transaction (signed by the owner) ---
   val ownerSignedPath = {
@@ -59,7 +53,7 @@
     if (isOwner) {
 
       // Extract data from this box's (SELF) register structure.
-      val isLocked = SELF.R6[Boolean].get
+      val isLocked = SELF.R6[(Boolean, Boolean)].get._1
       val repTokenId = SELF.tokens(0)._1
       
       // PROOF OF COMPLETENESS
@@ -124,38 +118,22 @@
         valuePreserved
       }
       
-      val typeExists: Boolean = {
-        // Get the token ID to check from the box's register R4
-        val typeTokenIdToCheck: Coll[Byte] = SELF.R4[Coll[Byte]].get
-
-        // Extract the token IDs from the collection of type NFT boxes
-        val availableTypeTokenIds: Coll[Coll[Byte]] = CONTEXT.dataInputs.filter { (b: Box) =>
-          blake2b256(b.propositionBytes) == DIGITAL_PUBLIC_GOOD &&
-          b.creationInfo._1 < CONTEXT.HEIGHT
-        }.map { (b: Box) => 
-          b.tokens(0)._1
-        }
-
-        availableTypeTokenIds.exists { (id: Coll[Byte]) => 
-          id == typeTokenIdToCheck
-        }
-      }
-
       // LOCKING LOGIC
       val correctLock =  {
         if (isLocked) {
           repBoxesOnOutputs.exists { (x: Box) => {
             x.tokens(0)._2 >= SELF.tokens(0)._2 &&              // Preserve token amount or increase it.
-            x.R4[Coll[Byte]].get == SELF.R4[Coll[Byte]].get &&  // Preserve type NFT ID.
+            x.R4[Coll[Byte]].get == SELF.R4[Coll[Byte]].get &&  // Keep the type digest.
             x.R5[Coll[Byte]].get == SELF.R5[Coll[Byte]].get &&  // Preserve unique object data.
-            x.R6[Boolean].get == true &&                        // Once locked, always locked.
-            x.R9[Coll[Byte]].get == SELF.R9[Coll[Byte]].get     // Preserve reserved data.
+            x.R6[(Boolean, Boolean)].get == SELF.R6[(Boolean, Boolean)].get && // Keep (locked, id): locked stays true.
+            x.R8[Boolean].get == SELF.R8[Boolean].get &&        // Keep the polarity.
+            x.R9[Coll[Byte]].get == SELF.R9[Coll[Byte]].get     // Keep the content.
           }}
         }
         else { true }
       }
 
-      correctManagedSupply && typeExists && correctLock
+      correctManagedSupply && correctLock
     } 
     else { false }
   }
@@ -177,7 +155,7 @@
       val registersAreImmutable = (
         successor.R4[Coll[Byte]] == SELF.R4[Coll[Byte]] &&
         successor.R5[Coll[Byte]] == SELF.R5[Coll[Byte]] &&
-        successor.R6[Boolean]    == SELF.R6[Boolean]    &&
+        successor.R6[(Boolean, Boolean)] == SELF.R6[(Boolean, Boolean)] &&
         successor.R7[Coll[Byte]] == SELF.R7[Coll[Byte]] &&
         successor.R8[Boolean]    == SELF.R8[Boolean]    &&
         successor.R9[Coll[Byte]] == SELF.R9[Coll[Byte]]

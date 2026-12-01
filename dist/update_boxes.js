@@ -1,13 +1,13 @@
-import { OutputBuilder, SAFE_MIN_BOX_VALUE, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress, SColl, SByte, SBool } from '@fleet-sdk/core';
+import { OutputBuilder, SAFE_MIN_BOX_VALUE, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs.js';
 import { hexToBytes, hexOrUtf8ToBytes } from './utils.js';
-import { stringToBytes } from '@scure/base';
+import { buildRegisters, encodeContent } from './registers.js';
 import {} from './ReputationProof.js';
 /**
  * Internal function that builds the update_boxes transaction.
  * Returns the built TransactionBuilder for chaining or execution.
  */
-async function _build_update_boxes(explorerUri, input_boxes, output_configs, sacrificed_erg = 0n, sacrificed_tokens = []) {
+async function _build_update_boxes(explorerUri, input_boxes, output_configs, sacrificed_erg = 0n, sacrificed_tokens = [], content_store) {
     // === VALIDATIONS ===
     // Must have at least one input (no minting)
     if (input_boxes.length === 0) {
@@ -74,24 +74,6 @@ async function _build_update_boxes(explorerUri, input_boxes, output_configs, sac
     if (!propositionBytes) {
         throw new Error(`Could not get proposition bytes from address ${creatorAddressString}.`);
     }
-    // Fetch Type NFT boxes for dataInputs
-    const typeTokenIds = new Set();
-    for (const box of input_boxes) {
-        typeTokenIds.add(box.type.tokenId);
-    }
-    for (const config of output_configs) {
-        if (config.type_nft_id)
-            typeTokenIds.add(config.type_nft_id);
-    }
-    const dataInputs = [];
-    for (const tokenId of typeTokenIds) {
-        const response = await fetch(`${explorerUri}/api/v1/boxes/byTokenId/${tokenId}`);
-        if (response.ok) {
-            const box = (await response.json()).items[0];
-            if (box)
-                dataInputs.push(box);
-        }
-    }
     // === BUILD INPUTS ===
     const utxos = await ergo.get_utxos();
     const inputs = [...input_boxes.map(b => b.box), ...utxos];
@@ -138,30 +120,24 @@ async function _build_update_boxes(explorerUri, input_boxes, output_configs, sac
             }
         }
         // Resolve register values (use config or fallback to first input)
-        const typeNftId = config.type_nft_id ?? firstInput.type.tokenId;
+        const typeId = config.type_id ?? firstInput.type.id;
         const objectPointer = config.object_pointer ?? firstInput.object_pointer;
         const polarization = config.polarization ?? firstInput.polarization;
         const isLocked = config.is_locked ?? false;
-        // Prepare content
-        let rawContent;
-        if (config.content === undefined || config.content === null) {
-            rawContent = "";
-        }
-        else if (typeof config.content === "object") {
-            rawContent = JSON.stringify(config.content);
-        }
-        else {
-            rawContent = config.content;
-        }
+        // Content: R9 holds it, or holds its digest in mode id
+        const encoded = await encodeContent(config.content, {
+            content_mode: config.content_mode,
+            content_store,
+        });
         // Set registers
-        const registers = {
-            R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
-            R5: SColl(SByte, hexOrUtf8ToBytes(objectPointer) ?? "").toHex(),
-            R6: SBool(isLocked).toHex(),
-            R7: SColl(SByte, propositionBytes).toHex(),
-            R8: SBool(polarization).toHex(),
-            R9: SColl(SByte, stringToBytes("utf8", rawContent)).toHex(),
-        };
+        const registers = buildRegisters({
+            type_id: typeId,
+            object: hexOrUtf8ToBytes(objectPointer),
+            locked: isLocked,
+            owner: propositionBytes,
+            positive: polarization,
+            content: encoded,
+        });
         output.setAdditionalRegisters(registers);
         outputs.push(output);
     }
@@ -172,7 +148,6 @@ async function _build_update_boxes(explorerUri, input_boxes, output_configs, sac
         .to(outputs)
         .sendChangeTo(creatorP2PKAddress)
         .payFee(RECOMMENDED_MIN_FEE_VALUE)
-        .withDataFrom(dataInputs)
         .build();
     return builder;
 }
@@ -228,16 +203,17 @@ async function _build_update_boxes(explorerUri, input_boxes, output_configs, sac
  * );
  * ```
  *
- * @param explorerUri Optional explorer URI for fetching Type NFT boxes (defaults to explorer_uri from envs)
+ * @param explorerUri Explorer URI (kept for compatibility; the contract needs no data input)
  * @param input_boxes Array of RPBox to consume (must have same token_id, none locked)
  * @param output_configs Array of OutputConfig defining the output boxes
  * @param sacrificed_erg Optional extra ERG to add to the first output box
  * @param sacrificed_tokens Optional extra tokens to add (distributed based on receive_non_reputation_tokens flag)
+ * @param content_store Where the content goes for the boxes in mode id
  * @returns Transaction ID if successful
  * @throws Error if validation fails or transaction cannot be built/submitted
  */
-export async function update_boxes(explorerUri, input_boxes, output_configs, sacrificed_erg = 0n, sacrificed_tokens = []) {
-    const builder = await _build_update_boxes(explorerUri, input_boxes, output_configs, sacrificed_erg, sacrificed_tokens);
+export async function update_boxes(explorerUri, input_boxes, output_configs, sacrificed_erg = 0n, sacrificed_tokens = [], content_store) {
+    const builder = await _build_update_boxes(explorerUri, input_boxes, output_configs, sacrificed_erg, sacrificed_tokens, content_store);
     const unsignedTransaction = builder.toEIP12Object();
     const signedTransaction = await ergo.sign_tx(unsignedTransaction);
     const transactionId = await ergo.submit_tx(signedTransaction);
@@ -248,13 +224,13 @@ export async function update_boxes(explorerUri, input_boxes, output_configs, sac
  * Updates multiple reputation boxes and returns the TransactionBuilder for chaining.
  * Use this when you need to chain multiple transactions together.
  *
- * @param explorerUri Optional explorer URI for fetching Type NFT boxes.
+ * @param explorerUri Explorer URI (kept for compatibility; the contract needs no data input).
  * @param input_boxes Array of RPBox to consume (must have same token_id, none locked).
  * @param output_configs Array of OutputConfig defining the output boxes.
  * @param sacrificed_erg Optional extra ERG to add to the first output box.
  * @param sacrificed_tokens Optional extra tokens to add.
  * @returns The TransactionBuilder after .build() for chaining.
  */
-export async function update_boxes_chained(explorerUri, input_boxes, output_configs, sacrificed_erg = 0n, sacrificed_tokens = []) {
-    return _build_update_boxes(explorerUri, input_boxes, output_configs, sacrificed_erg, sacrificed_tokens);
+export async function update_boxes_chained(explorerUri, input_boxes, output_configs, sacrificed_erg = 0n, sacrificed_tokens = [], content_store) {
+    return _build_update_boxes(explorerUri, input_boxes, output_configs, sacrificed_erg, sacrificed_tokens, content_store);
 }

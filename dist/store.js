@@ -5,6 +5,7 @@ import { writable } from 'svelte/store';
 // utils/ReputationProof). `typeof window` is equivalent for the localStorage guard.
 const browser = typeof window !== 'undefined';
 import { explorer_uri as defaultExplorerUri } from './envs.js';
+import { typeRegistry, parseDescriptor, opinionTypeFromDescriptor, serializeDescriptor } from './descriptors.js';
 function createPersistedStringStore(key, initialValue) {
     const store = writable(initialValue);
     if (browser) {
@@ -35,4 +36,39 @@ export const explorer_uri = createPersistedStringStore('explorer_uri', defaultEx
 export const compute_deep_level = writable(5);
 export const searchStore = writable(null);
 export const data_store = writable(null);
-export const types = writable(new Map());
+// --- Known opinion types ---
+// A type has no deployment: its id is the digest of its formal. The registry holds the formals that
+// this application knows: the built-in ones, and the ones that the user adds (kept in this browser).
+const CUSTOM_TYPES_KEY = 'custom_types';
+function loadCustomTypes() {
+    if (!browser)
+        return [];
+    try {
+        const stored = JSON.parse(window.localStorage.getItem(CUSTOM_TYPES_KEY) ?? '[]');
+        return stored.map((text) => opinionTypeFromDescriptor(parseDescriptor(text)));
+    }
+    catch (e) {
+        console.warn('Could not read the custom types, ignoring them.', e);
+        return [];
+    }
+}
+export const types = writable(typeRegistry(loadCustomTypes()));
+/**
+ * Adds an opinion type from the text of a descriptor file (tags, prose and formal).
+ * Returns the type. Its id is the digest of the formal.
+ */
+export function registerType(descriptorText, isRepProof = false) {
+    const type = opinionTypeFromDescriptor(parseDescriptor(descriptorText), isRepProof);
+    types.update((map) => new Map(map).set(type.id, type));
+    if (browser) {
+        try {
+            const stored = JSON.parse(window.localStorage.getItem(CUSTOM_TYPES_KEY) ?? '[]');
+            stored.push(serializeDescriptor(type));
+            window.localStorage.setItem(CUSTOM_TYPES_KEY, JSON.stringify(stored));
+        }
+        catch (e) {
+            console.warn('Could not keep the custom type.', e);
+        }
+    }
+    return type;
+}

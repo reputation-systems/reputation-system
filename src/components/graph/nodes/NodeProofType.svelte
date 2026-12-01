@@ -89,7 +89,7 @@
     <div class="node-title">{proof.token_id.substring(0, 10)}</div>
     {#if showContent && proof.types && proof.types.length > 0}
       <div class="token-id">
-        Types: {proof.types.map((t) => t.typeName).join(", ")}
+        Types: {proof.types.map((t) => t.name).join(", ")}
       </div>
     {/if}
   </div>

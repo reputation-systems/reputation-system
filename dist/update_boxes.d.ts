@@ -1,4 +1,5 @@
 import { TransactionBuilder } from '@fleet-sdk/core';
+import { type ContentOptions } from './registers.js';
 import { type RPBox } from './ReputationProof.js';
 /**
  * Configuration for a single output box in the update_boxes transaction.
@@ -23,14 +24,16 @@ export interface OutputConfig {
      * Can be 0 to create a box without reputation tokens (e.g., for sacrificed assets only).
      */
     token_amount: number;
-    /** Type NFT ID (default: from first input box) */
-    type_nft_id?: string;
+    /** Id of the opinion type: the digest of its formal (default: from first input box) */
+    type_id?: string;
     /** Object pointer (default: from first input box) */
     object_pointer?: string;
     /** Polarization: true = positive, false = negative (default: from first input) */
     polarization?: boolean;
-    /** Content for R9 (default: null/empty) */
+    /** Content (default: null/empty). It goes in R9, or its digest goes in R9 in mode id. */
     content?: object | string | null;
+    /** Mode of R9 for this box: `inline`, `id` or `auto` (default: `auto`). */
+    content_mode?: ContentOptions['content_mode'];
     /** Lock the box (default: false). Note: locked boxes cannot be updated later. */
     is_locked?: boolean;
     /** Extra ERG to add on top of SAFE_MIN_BOX_VALUE for this specific output */
@@ -93,23 +96,24 @@ export interface OutputConfig {
  * );
  * ```
  *
- * @param explorerUri Optional explorer URI for fetching Type NFT boxes (defaults to explorer_uri from envs)
+ * @param explorerUri Explorer URI (kept for compatibility; the contract needs no data input)
  * @param input_boxes Array of RPBox to consume (must have same token_id, none locked)
  * @param output_configs Array of OutputConfig defining the output boxes
  * @param sacrificed_erg Optional extra ERG to add to the first output box
  * @param sacrificed_tokens Optional extra tokens to add (distributed based on receive_non_reputation_tokens flag)
+ * @param content_store Where the content goes for the boxes in mode id
  * @returns Transaction ID if successful
  * @throws Error if validation fails or transaction cannot be built/submitted
  */
 export declare function update_boxes(explorerUri: string, input_boxes: RPBox[], output_configs: OutputConfig[], sacrificed_erg?: bigint, sacrificed_tokens?: {
     tokenId: string;
     amount: bigint;
-}[]): Promise<string>;
+}[], content_store?: ContentOptions['content_store']): Promise<string>;
 /**
  * Updates multiple reputation boxes and returns the TransactionBuilder for chaining.
  * Use this when you need to chain multiple transactions together.
  *
- * @param explorerUri Optional explorer URI for fetching Type NFT boxes.
+ * @param explorerUri Explorer URI (kept for compatibility; the contract needs no data input).
  * @param input_boxes Array of RPBox to consume (must have same token_id, none locked).
  * @param output_configs Array of OutputConfig defining the output boxes.
  * @param sacrificed_erg Optional extra ERG to add to the first output box.
@@ -119,4 +123,4 @@ export declare function update_boxes(explorerUri: string, input_boxes: RPBox[], 
 export declare function update_boxes_chained(explorerUri: string, input_boxes: RPBox[], output_configs: OutputConfig[], sacrificed_erg?: bigint, sacrificed_tokens?: {
     tokenId: string;
     amount: bigint;
-}[]): Promise<TransactionBuilder>;
+}[], content_store?: ContentOptions['content_store']): Promise<TransactionBuilder>;

@@ -40,7 +40,7 @@
     <!-- svelte-ignore a11y-click-events-have-key-events -->
     <div on:click|stopPropagation>
         <h2 class="modal-title" id="generateReputationLabel">
-            Compute score from: {proof.types.map((t) => t.typeName).join(", ")}
+            Compute score from: {proof.types.map((t) => t.name).join(", ")}
         </h2>
         <p class="modal-subtitle">
             Proof ID: {proof.token_id.slice(0, 20)}...

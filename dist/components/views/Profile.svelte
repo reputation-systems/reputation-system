@@ -3,7 +3,8 @@ import { create_profile } from "../../create_profile";
 import { update_opinion } from "../../update_opinion";
 import { remove_opinion } from "../../remove_opinion";
 import { sacrifice_assets } from "../../sacrifice_assets";
-import { PROFILE_TOTAL_SUPPLY, PROFILE_TYPE_NFT_ID } from "../../envs";
+import { PROFILE_TOTAL_SUPPLY } from "../../envs";
+import { REPUTATION_PROFILE_TYPE_ID } from "../../descriptors";
 import { searchBoxes } from "../../fetch";
 import { types } from "../../store";
 import { convertToRPBox } from "../../profileFetch";
@@ -16,7 +17,7 @@ export let reputationProof;
 export let userProfiles = [];
 export let connected;
 export let explorer_uri = "https://api.ergoplatform.com";
-export let profile_type_nft_id = PROFILE_TYPE_NFT_ID;
+export let profile_type_id = REPUTATION_PROFILE_TYPE_ID;
 export let title = "Reputation Profile";
 export let showDidacticInfo = true;
 export let visibleTokenTypes = null;
@@ -332,8 +333,8 @@ $:
   if (reputationProof) {
     const types2 = /* @__PURE__ */ new Set();
     reputationProof.current_boxes.forEach((box) => {
-      if (box.type && box.type.typeName) {
-        types2.add(box.type.typeName);
+      if (box.type && box.type.name) {
+        types2.add(box.type.name);
       } else {
         types2.add("Unknown");
       }
@@ -347,7 +348,7 @@ $:
   hasOthers = visibleTokenTypes ? uniqueTypes.some((t) => !visibleTokenTypes.includes(t)) : false;
 $:
   filteredBoxes = reputationProof?.current_boxes.filter((box) => {
-    const typeName = box.type?.typeName || "Unknown";
+    const typeName = box.type?.name || "Unknown";
     const matchesType = selectedType === ALL_TYPES || selectedType === OTHERS_TYPE && visibleTokenTypes && !visibleTokenTypes.includes(typeName) || typeName === selectedType;
     const matchesSelf = !showOnlySelf || box.object_pointer === reputationProof?.token_id;
     const matchesLocked = lockedFilter === "all" || lockedFilter === "locked" && box.is_locked || lockedFilter === "unlocked" && !box.is_locked;
@@ -364,7 +365,7 @@ async function handleCreateProfile() {
     const txId = await create_profile(
       explorer_uri,
       PROFILE_TOTAL_SUPPLY,
-      profile_type_nft_id,
+      profile_type_id,
       "Anonymous"
     );
     if (txId) {
@@ -694,7 +695,7 @@ onDestroy(() => {
                                 {#if reputationProof?.types && reputationProof.types.length > 0}
                                     {#each reputationProof.types as type}
                                         <span class="profile-type-badge"
-                                            >{type.typeName}</span
+                                            >{type.name}</span
                                         >
                                     {/each}
                                 {:else}
@@ -747,7 +748,7 @@ onDestroy(() => {
                                                 {#if profile.types && profile.types.length > 0}
                                                     {#each profile.types as type}
                                                         <span class="item-type"
-                                                            >{type.typeName}</span
+                                                            >{type.name}</span
                                                         >
                                                     {/each}
                                                 {:else}
@@ -1138,7 +1139,7 @@ onDestroy(() => {
                                 >
                                     <div class="box-header">
                                         <span class="box-type"
-                                            >{box.type?.typeName ||
+                                            >{box.type?.name ||
                                                 "Unknown"}</span
                                         >
                                         <span class="polarization-icon">
@@ -1415,7 +1416,7 @@ onDestroy(() => {
                             >
                                 <div class="box-header">
                                     <span class="box-type"
-                                        >{box.type?.typeName || "Unknown"}</span
+                                        >{box.type?.name || "Unknown"}</span
                                     >
                                     <span class="polarization-icon">
                                         {#if box.polarization}

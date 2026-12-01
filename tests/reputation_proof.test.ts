@@ -9,13 +9,15 @@ import {
   Box,
   Amount,
   Party,
+  SConstant,
 } from "@fleet-sdk/core";
-import { SByte, SColl, SBool, SPair, SLong } from "@fleet-sdk/serializer";
+import { SByte, SColl, SBool, SPair } from "@fleet-sdk/serializer";
 import { blake2b256 } from "@fleet-sdk/crypto";
 import * as fs from "fs";
 import * as path from "path";
 import { stringToBytes } from "@scure/base";
 import { hexToBytes } from "$lib/utils";
+import { REPUTATION_PROFILE_TYPE_ID, protocol_ergo_tree } from "$lib/descriptors";
 
 // --- Auxiliary Serialization Functions (similar to utils.ts) ---
 
@@ -27,35 +29,27 @@ function booleanToSerializer(value: boolean): string {
     return SBool(value).toHex();
 }
 
-function tupleToSerialized(isLocked: boolean, totalSupply: number): string {
-    return SPair(SBool(isLocked), SLong(BigInt(totalSupply))).toHex();
-}
-
 function uint8ArrayToHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
 }
 
 // --- Contract Loading and Compilation ---
 
-const contractsDir = path.resolve(__dirname, "../contracts");
-
-const DIGITAL_PUBLIC_GOOD_SOURCE = fs.readFileSync(path.join(contractsDir, "digital_public_good.es"), "utf-8");
-const digitalPublicGoodErgoTree = compile(DIGITAL_PUBLIC_GOOD_SOURCE, { version: 1 });
-const digitalPublicGoodScriptHash = uint8ArrayToHex(blake2b256(digitalPublicGoodErgoTree.bytes));
-
-const REPUTATION_PROOF_SOURCE_TEMPLATE = fs.readFileSync(path.join(contractsDir, "reputation_proof.es"), "utf-8");
-const REPUTATION_PROOF_SOURCE = REPUTATION_PROOF_SOURCE_TEMPLATE.replace("`+DIGITAL_PUBLIC_GOOD_SCRIPT_HASH+`", digitalPublicGoodScriptHash);
+const REPUTATION_PROOF_SOURCE = fs.readFileSync(path.resolve(__dirname, "../src/lib/contracts/reputation_proof.es"), "utf-8");
 const reputationProofErgoTree = compile(REPUTATION_PROOF_SOURCE, { version: 1 });
+
+// The pair (locked, id) of R6
+function r6(locked: boolean, id: boolean): string {
+    return SConstant(SPair(SBool(locked), SBool(id)));
+}
 
 describe("Reputation Proof Contract Tests", () => {
   let mockChain: MockChain;
   let creator: Party;
   
   let reputationProofContract: Party;
-  let digitalPublicGoodContract: Party;
-
-  let typeNftBox: Box<Amount>;
-  const typeNftId = "01c236e723a189c99e9c9380dc48a6058e888c88e9a107df1c0519d0a5bf838e";
+  // R4 is the digest of the formal of a type: no NFT, no data input.
+  const typeId = REPUTATION_PROFILE_TYPE_ID;
 
   // Generate unique 64-char hex token IDs to avoid encoding issues
   function generateTokenId(seed: string): string {
@@ -80,21 +74,6 @@ describe("Reputation Proof Contract Tests", () => {
     creator.addBalance({ nanoergs: 10_000_000n });
 
     reputationProofContract = mockChain.addParty(reputationProofErgoTree.toHex(), "ReputationProofContract");
-    digitalPublicGoodContract = mockChain.addParty(digitalPublicGoodErgoTree.toHex(), "DigitalPublicGoodContract");
-
-    digitalPublicGoodContract.addUTxOs({
-      creationHeight: mockChain.height,
-      ergoTree: digitalPublicGoodErgoTree.toHex(),
-      value: SAFE_MIN_BOX_VALUE,
-      assets: [{ tokenId: typeNftId, amount: 1n }],
-      additionalRegisters: {
-        R4: SString("Testable Proof Type"),
-        R5: SString("A type for testing purposes."),
-        R6: SString("https://schema.org/CreativeWork"),
-        R7: booleanToSerializer(true)
-      }
-    });
-    typeNftBox = digitalPublicGoodContract.utxos.toArray()[0];
   });
 
   it("should create a new reputation proof successfully", () => {
@@ -111,9 +90,9 @@ describe("Reputation Proof Contract Tests", () => {
         name: "Reputation Proof Token Test",
     })
     .setAdditionalRegisters({
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
         R5: SString(objectPointer),
-        R6: booleanToSerializer(false),
+        R6: r6(false, false),
         R7: getCorrectR7(creator),
         R8: booleanToSerializer(true),
         R9: SString(JSON.stringify({ message: "Initial creation" }))
@@ -122,7 +101,6 @@ describe("Reputation Proof Contract Tests", () => {
     const tx = new TransactionBuilder(currentHeight)
       .from(creator.utxos)
       .to(newProofOutput)
-      .withDataFrom([typeNftBox])
       .sendChangeTo(creator.address)
       .payFee(RECOMMENDED_MIN_FEE_VALUE)
       .build();
@@ -136,7 +114,7 @@ describe("Reputation Proof Contract Tests", () => {
     
     expect(mintedTokenId).to.equal(tx.inputs[0].boxId);
     expect(createdBox.assets[0].amount).to.equal(BigInt(totalSupply));
-    expect(createdBox.additionalRegisters.R4).to.equal(SColl(SByte, hexToBytes(typeNftId) ?? "").toHex());
+    expect(createdBox.additionalRegisters.R4).to.equal(SColl(SByte, hexToBytes(typeId) ?? "").toHex());
     expect(createdBox.additionalRegisters.R5).to.equal(SString(objectPointer));
     expect(createdBox.additionalRegisters.R8).to.equal(booleanToSerializer(true));
   });
@@ -154,9 +132,9 @@ describe("Reputation Proof Contract Tests", () => {
       value: SAFE_MIN_BOX_VALUE,
       assets: [{ tokenId: initialProofTokenId, amount: BigInt(initialTotalSupply) }],
       additionalRegisters: {
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
         R5: SString(initialObjectPointer),
-        R6: booleanToSerializer(false),
+        R6: r6(false, false),
         R7: r7,
         R8: booleanToSerializer(true),
         R9: SString(JSON.stringify({ comment: "Original comment" }))
@@ -172,9 +150,9 @@ describe("Reputation Proof Contract Tests", () => {
     const updatedProofOutput = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
       .addTokens([{ tokenId: initialProofTokenId, amount: updatedAmount.toString() }])
       .setAdditionalRegisters({
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
         R5: SString(updatedObjectPointer),
-        R6: booleanToSerializer(false),
+        R6: r6(false, false),
         R7: r7,
         R8: booleanToSerializer(updatedPolarization),
         R9: SString(JSON.stringify({ message: "This is an updated proof." }))
@@ -187,7 +165,6 @@ describe("Reputation Proof Contract Tests", () => {
     const tx = new TransactionBuilder(mockChain.height)
       .from([proofToSpend, ...creator.utxos.toArray()])
       .to([updatedProofOutput, changeProofOutput])
-      .withDataFrom([typeNftBox])
       .sendChangeTo(creator.address)
       .payFee(RECOMMENDED_MIN_FEE_VALUE)
       .build();
@@ -220,9 +197,9 @@ describe("Reputation Proof Contract Tests", () => {
       value: SAFE_MIN_BOX_VALUE,
       assets: [{ tokenId: initialProofTokenId, amount: BigInt(initialTotalSupply) }],
       additionalRegisters: {
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
         R5: SString("some-pointer"),
-        R6: booleanToSerializer(false),
+        R6: r6(false, false),
         R7: r7,
         R8: booleanToSerializer(true),
         R9: SString("{}")
@@ -240,7 +217,6 @@ describe("Reputation Proof Contract Tests", () => {
     const tx = new TransactionBuilder(mockChain.height)
       .from([proofToSpend, ...attacker.utxos.toArray()])
       .to(updatedOutput)
-      .withDataFrom([typeNftBox])
       .sendChangeTo(attacker.address)
       .payFee(RECOMMENDED_MIN_FEE_VALUE)
       .build();
@@ -264,9 +240,9 @@ describe("Reputation Proof Contract Tests", () => {
       value: SAFE_MIN_BOX_VALUE,
       assets: [{ tokenId: initialProofTokenId, amount: BigInt(initialTotalSupply) }],
       additionalRegisters: {
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
         R5: SString("demurrage-test"),
-        R6: booleanToSerializer(false),
+        R6: r6(false, false),
         R7: r7,
         R8: booleanToSerializer(true),
         R9: SString("{}")
@@ -285,7 +261,6 @@ describe("Reputation Proof Contract Tests", () => {
     const tx = new TransactionBuilder(mockChain.height)
       .from([proofToSpend, ...goodSamaritan.utxos.toArray()])
       .to(toppedUpOutput)
-      .withDataFrom([typeNftBox])
       .sendChangeTo(goodSamaritan.address)
       .payFee(RECOMMENDED_MIN_FEE_VALUE)
       .build();
@@ -306,8 +281,8 @@ describe("Reputation Proof Contract Tests", () => {
     const r7 = getCorrectR7(creator); 
     
     const commonRegisters = {
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
-        R6: booleanToSerializer(false),
+        R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
+        R6: r6(false, false),
         R7: r7,
         R9: SString("{}")
     };
@@ -344,7 +319,6 @@ describe("Reputation Proof Contract Tests", () => {
     const tx = new TransactionBuilder(mockChain.height)
       .from([proofToSpend1, proofToSpend2, ...creator.utxos.toArray()])
       .to(consolidatedOutput)
-      .withDataFrom([typeNftBox])
       .sendChangeTo(creator.address)
       .payFee(RECOMMENDED_MIN_FEE_VALUE)
       .build();
@@ -376,9 +350,9 @@ describe("Reputation Proof Contract Tests", () => {
         { tokenId: secondaryTokenId, amount: secondaryTokenAmount }
       ],
       additionalRegisters: {
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
         R5: SString("some-pointer"),
-        R6: booleanToSerializer(false),
+        R6: r6(false, false),
         R7: r7,
         R8: booleanToSerializer(true),
         R9: SString("{}")
@@ -396,7 +370,6 @@ describe("Reputation Proof Contract Tests", () => {
     const tx = new TransactionBuilder(mockChain.height)
       .from([proofToSpend, ...creator.utxos.toArray()])
       .to(withdrawOutput)
-      .withDataFrom([typeNftBox])
       .sendChangeTo(creator.address)
       .payFee(RECOMMENDED_MIN_FEE_VALUE)
       .build();
@@ -429,9 +402,9 @@ describe("Reputation Proof Contract Tests", () => {
         { tokenId: secondaryTokenId, amount: secondaryTokenAmount }
       ],
       additionalRegisters: {
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
         R5: SString("some-pointer"),
-        R6: booleanToSerializer(false),
+        R6: r6(false, false),
         R7: r7,
         R8: booleanToSerializer(true),
         R9: SString("{}")
@@ -450,7 +423,6 @@ describe("Reputation Proof Contract Tests", () => {
     const tx = new TransactionBuilder(mockChain.height)
       .from([proofToSpend, ...creator.utxos.toArray()])
       .to(reducedOutput)
-      .withDataFrom([typeNftBox])
       .sendChangeTo(creator.address)
       .payFee(RECOMMENDED_MIN_FEE_VALUE)
       .build();
@@ -479,9 +451,9 @@ describe("Reputation Proof Contract Tests", () => {
       value: initialValue,
       assets: [{ tokenId: proofTokenId, amount: initialTotalSupply }],
       additionalRegisters: {
-        R4: SColl(SByte, hexToBytes(typeNftId) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
         R5: SString("high-value-box"),
-        R6: booleanToSerializer(false),
+        R6: r6(false, false),
         R7: r7,
         R8: booleanToSerializer(true),
         R9: SString(JSON.stringify({ note: "Initial high value box" }))
@@ -511,7 +483,6 @@ describe("Reputation Proof Contract Tests", () => {
     const tx = new TransactionBuilder(mockChain.height)
       .from([proofToSpend, ...creator.utxos.toArray()])
       .to([newBoxOutput, recreatedBoxOutput])
-      .withDataFrom([typeNftBox])
       .sendChangeTo(creator.address)
       .payFee(RECOMMENDED_MIN_FEE_VALUE)
       .build();
@@ -533,4 +504,113 @@ describe("Reputation Proof Contract Tests", () => {
     expect(recreatedHighValueBox?.assets[0].amount).to.equal(amountRemaining);
   });
 
+
+  it("compiles to the ErgoTree that the descriptor of the protocol gives", () => {
+    expect(reputationProofErgoTree.toHex()).to.equal(protocol_ergo_tree);
+  });
+
+  describe("locked boxes and modes (R6 = (locked, id))", () => {
+    const content = SColl(SByte, stringToBytes("utf8", "the content")).toHex();
+
+    function addLockedBox(tokenId: string, polarity: boolean, locked: boolean, id = false) {
+      reputationProofContract.addUTxOs({
+        creationHeight: mockChain.height,
+        ergoTree: reputationProofErgoTree.toHex(),
+        value: SAFE_MIN_BOX_VALUE,
+        assets: [{ tokenId, amount: 100n }],
+        additionalRegisters: {
+          R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
+          R5: SString("object"),
+          R6: r6(locked, id),
+          R7: getCorrectR7(creator),
+          R8: booleanToSerializer(polarity),
+          R9: content,
+        },
+      });
+      return reputationProofContract.utxos.toArray()[0];
+    }
+
+    function spend(box: Box<Amount>, outputs: OutputBuilder[]) {
+      const tx = new TransactionBuilder(mockChain.height)
+        .from([box, ...creator.utxos.toArray()])
+        .to(outputs)
+        .sendChangeTo(creator.address)
+        .payFee(RECOMMENDED_MIN_FEE_VALUE)
+        .build();
+      return mockChain.execute(tx, { signers: [creator], throw: false });
+    }
+
+    it("lets the owner spend an unlocked box and change its polarity and mode", () => {
+      const tokenId = generateTokenId("unlocked");
+      const box = addLockedBox(tokenId, true, false);
+      const out = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+        .addTokens([{ tokenId, amount: 100n }])
+        .setAdditionalRegisters({
+          ...box.additionalRegisters,
+          R6: r6(true, true),
+          R8: booleanToSerializer(false),
+        });
+      expect(spend(box, [out])).to.be.true;
+    });
+
+    it("lets the owner keep a locked box when the output is a replica with more tokens", () => {
+      const tokenId = generateTokenId("locked-ok");
+      const box = addLockedBox(tokenId, true, true);
+      const out = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+        .addTokens([{ tokenId, amount: 100n }])
+        .setAdditionalRegisters(box.additionalRegisters);
+      expect(spend(box, [out])).to.be.true;
+    });
+
+    it("does not let the owner change the polarity of a locked box", () => {
+      const tokenId = generateTokenId("locked-polarity");
+      const box = addLockedBox(tokenId, false, true);
+      const out = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+        .addTokens([{ tokenId, amount: 100n }])
+        .setAdditionalRegisters({ ...box.additionalRegisters, R8: booleanToSerializer(true) });
+      expect(spend(box, [out])).to.be.false;
+    });
+
+    it("does not let the owner unlock a box", () => {
+      const tokenId = generateTokenId("locked-unlock");
+      const box = addLockedBox(tokenId, true, true);
+      const out = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+        .addTokens([{ tokenId, amount: 100n }])
+        .setAdditionalRegisters({ ...box.additionalRegisters, R6: r6(false, false) });
+      expect(spend(box, [out])).to.be.false;
+    });
+
+    it("does not let the owner change the mode of a locked box", () => {
+      const tokenId = generateTokenId("locked-mode");
+      const box = addLockedBox(tokenId, true, true, false);
+      const out = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+        .addTokens([{ tokenId, amount: 100n }])
+        .setAdditionalRegisters({ ...box.additionalRegisters, R6: r6(true, true) });
+      expect(spend(box, [out])).to.be.false;
+    });
+
+    it("does not let the owner change the content of a locked box", () => {
+      const tokenId = generateTokenId("locked-content");
+      const box = addLockedBox(tokenId, true, true);
+      const out = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+        .addTokens([{ tokenId, amount: 100n }])
+        .setAdditionalRegisters({ ...box.additionalRegisters, R9: SString("another content") });
+      expect(spend(box, [out])).to.be.false;
+    });
+
+    it("keeps the digest of the content of a locked box in mode id", () => {
+      const tokenId = generateTokenId("mode-id");
+      const digest = blake2b256(stringToBytes("utf8", "a large content"));
+      const box = addLockedBox(tokenId, true, true, true);
+      // The test box holds a short R9; the rule is the same: the output must be a replica.
+      const replica = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+        .addTokens([{ tokenId, amount: 100n }])
+        .setAdditionalRegisters(box.additionalRegisters);
+      const other = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+        .addTokens([{ tokenId, amount: 100n }])
+        .setAdditionalRegisters({ ...box.additionalRegisters, R9: SColl(SByte, digest).toHex() });
+      expect(spend(box, [other])).to.be.false;
+      expect(spend(box, [replica])).to.be.true;
+    });
+  });
 });

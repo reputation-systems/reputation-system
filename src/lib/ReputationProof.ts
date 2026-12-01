@@ -23,18 +23,26 @@ export interface ApiBox {
     transactionId: string;
 }
 
-export interface TypeNFT {
-    tokenId: string;
-    boxId: string;
-    typeName: string;
+/**
+ * An opinion type. Its id is the digest of its formal: it is the R4 of the boxes of the type.
+ * The tags and the prose give context to a person. They are not a part of the id.
+ */
+export interface OpinionType {
+    /** The 32 bytes of the digest of the formal, in base 16 (R4). */
+    id: string;
+    name: string;
+    /** The line `about` of the formal. */
     description: string;
-    schemaURI: string;
+    tags: string[];
+    prose: string;
+    formal: string;
+    /** The object of an opinion of this type is the id of another proof token. */
     isRepProof: boolean;
 }
 
 export interface ReputationProof {
     token_id: string;
-    types: TypeNFT[];  // SELF identification of the proof types (by Type NFTs)
+    types: OpinionType[];  // Types of the reserve box of the proof (R4 = digest of the formal)
     total_amount: number;
     owner_ergotree: string;
     owner_serialized: string;
@@ -48,12 +56,17 @@ export interface ReputationProof {
 export interface RPBox {
     box: Box<Amount>;
     box_id: string;
-    type: TypeNFT;
+    type: OpinionType;
     token_id: string;
     token_amount: number;
     object_pointer: string;
     is_locked: boolean;
     polarization: boolean;
+    /** Mode of R9: `inline` (R9 is the content) or `id` (R9 is the digest of the content). */
+    content_mode: "inline" | "id";
+    /** In mode `id`, the digest of the content in base 16 (R9). Null in mode `inline`. */
+    content_digest: string | null;
+    /** The content. In mode `id` it is null until `resolveContent` gets it. */
     content: object | string | null;
 }
 
@@ -81,7 +94,7 @@ function internal_compute(
     target_object_pointer: string,
     deep_level: number
 ): number {
-    console.log(`Compute (deep_level: ${deep_level}) on proof: ${proof.types.map(t => t.typeName).join(', ')} (${proof.token_id})`);
+    console.log(`Compute (deep_level: ${deep_level}) on proof: ${proof.types.map(t => t.name).join(', ')} (${proof.token_id})`);
 
     return proof.current_boxes.reduce((total, box) => {
         if (proof.total_amount === 0) return total; // Avoid division by zero
@@ -99,7 +112,10 @@ function computeBoxReputation(
     target_object_pointer: string,
     deep_level: number
 ): number {
-    if (parent_proof.types.some(t => t.typeName.includes("Proof-by-Token"))) {
+    // A reader does not use an opinion whose type it does not know.
+    if (box.type.formal === "") return 0.00;
+
+    if (parent_proof.types.some(t => t.isRepProof)) {
         const pointed_token_id = box.object_pointer;
         if (pointed_token_id === parent_proof.token_id) return 0.00;
 

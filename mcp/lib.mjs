@@ -2,7 +2,7 @@
  * Shared helpers for the reputation-system MCP server: signer selection from
  * environment and explorer-box -> RPBox shaping for publish operations.
  */
-import { SeedSigner, UnsignedSigner } from 'reputation-system/node';
+import { SeedSigner, UnsignedSigner, convertToRPBox, typeRegistry } from 'reputation-system/node';
 
 export const EXPLORER_API = process.env.REP_EXPLORER_API || 'https://api.ergoplatform.com';
 
@@ -42,8 +42,8 @@ export function makeSigner() {
 
 /**
  * Fetch a reputation-proof box by id and shape it into the RPBox `main_box`
- * that `create_opinion_with_signer` consumes. R4 (rendered) is its Type NFT id,
- * which the contract requires as a data input.
+ * that `create_opinion_with_signer` consumes. R4 is the digest of the formal of its
+ * type, and R6 is the pair (locked, id): the library reads both.
  */
 export async function fetchMainBox(mainBoxId) {
   if (!/^[0-9a-fA-F]{64}$/.test(mainBoxId || '')) {
@@ -58,29 +58,11 @@ export async function fetchMainBox(mainBoxId) {
     throw new Error(`Box ${mainBoxId} holds no reputation token; not a valid main box.`);
   }
 
-  return {
-    box: {
-      boxId: box.boxId,
-      value: box.value.toString(),
-      assets: (box.assets ?? []).map((a) => ({ tokenId: a.tokenId, amount: a.amount.toString() })),
-      ergoTree: box.ergoTree,
-      creationHeight: box.creationHeight,
-      additionalRegisters: Object.entries(box.additionalRegisters ?? {}).reduce((acc, [k, v]) => {
-        acc[k] = v.serializedValue;
-        return acc;
-      }, {}),
-      index: box.index ?? 0,
-      transactionId: box.transactionId
-    },
-    box_id: box.boxId,
-    type: { tokenId: box?.additionalRegisters?.R4?.renderedValue || '' },
-    token_id: reputationTokenId,
-    token_amount: Number(box.assets[0].amount),
-    object_pointer: box?.additionalRegisters?.R5?.renderedValue || '',
-    is_locked: box?.additionalRegisters?.R6?.renderedValue === 'true',
-    polarization: box?.additionalRegisters?.R8?.renderedValue === 'true',
-    content: {}
-  };
+  const main_box = convertToRPBox(box, reputationTokenId, typeRegistry());
+  if (!main_box) {
+    throw new Error(`Box ${mainBoxId} is not a valid box of the reputation proof protocol (R4, R5 and R6 as a pair of Booleans).`);
+  }
+  return main_box;
 }
 
 /** Normalize a SignerResult into an MCP-friendly payload. */

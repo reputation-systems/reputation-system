@@ -9,7 +9,7 @@ Represents a complete reputation profile, identified by a unique token ID.
 ```typescript
 interface ReputationProof {
     token_id: string;
-    types: TypeNFT[];      // SELF identification of the proof types
+    types: OpinionType[];  // Types of the reserve box of the proof (R4 = digest of the formal)
     total_amount: number;  // Total reputation tokens minted
     owner_ergotree: string;
     owner_serialized: string;
@@ -27,26 +27,42 @@ Represents a single box (UTXO) belonging to a reputation proof.
 interface RPBox {
     box: Box<Amount>;      // The raw Fleet SDK box
     box_id: string;
-    type: TypeNFT;
+    type: OpinionType;
     token_id: string;
     token_amount: number;
     object_pointer: string; // R5: points to self (profile) or an object (opinion)
-    is_locked: boolean;     // R6: true if the box is immutable
+    is_locked: boolean;     // R6, first Boolean: true if the box is locked
     polarization: boolean;  // R8: true for positive, false for negative
-    content: object | string | null; // R9: additional data
+    content_mode: 'inline' | 'id'; // R6, second Boolean: R9 is the content, or its digest
+    content_digest: string | null; // R9 in mode id (base 16)
+    content: object | string | null; // R9 in mode inline. Null in mode id until `resolveBoxContent` gets it
 }
 ```
 
-### `TypeNFT`
-Represents a Type NFT that defines a category or standard for reputation boxes.
+### `OpinionType`
+An opinion type. Its `id` is the digest of its formal: it is the `R4` of the boxes of the type. The tags and the prose give context and are not a part of the id.
 ```typescript
-interface TypeNFT {
-    tokenId: string;
-    boxId: string;
-    typeName: string;
-    description: string;
-    schemaURI: string;
-    isRepProof: boolean;
+interface OpinionType {
+    id: string;          // 32 bytes in base 16: the digest of the formal (R4)
+    name: string;        // line `name=` of the formal
+    description: string; // line `about=` of the formal
+    tags: string[];
+    prose: string;
+    formal: string;
+    isRepProof: boolean; // the object is the id of another proof token
+}
+```
+
+### `ContentStore`
+A source of content by digest, for the boxes in mode `id`. The application gives it.
+```typescript
+interface ContentStore {
+    publish(content: Uint8Array, digest: string): Promise<void>; // digest: blake2b-256, base 16
+    resolve(digest: string): Promise<Uint8Array | null>;
+}
+interface ContentOptions {
+    content_mode?: 'inline' | 'id' | 'auto'; // default 'auto': mode id if the content is over MAX_INLINE_CONTENT_BYTES
+    content_store?: ContentStore;
 }
 ```
 
@@ -55,10 +71,11 @@ Configuration for creating or updating boxes via `update_boxes`.
 ```typescript
 interface OutputConfig {
     token_amount: number;
-    type_nft_id?: string;
+    type_id?: string;
     object_pointer?: string;
     polarization?: boolean;
     content?: object | string | null;
+    content_mode?: 'inline' | 'id' | 'auto';
     is_locked?: boolean;
     extra_erg?: bigint;
     receive_non_reputation_tokens?: boolean;
@@ -77,10 +94,12 @@ Creates a new reputation profile by minting a new reputation token.
 async function create_profile(
     explorerUri: string,
     total_supply: number,
-    type_nft_id: string,
+    type_id: string,   // use REPUTATION_PROFILE_TYPE_ID for the reserve box
     content: object | string | null = null,
     sacrified_erg: bigint = 0n,
-    sacrified_tokens: { tokenId: string; amount: bigint }[] = []
+    sacrified_tokens: { tokenId: string; amount: bigint }[] = [],
+    signer: Signer = new NautilusSigner(),
+    options: ContentOptions = {}
 ): Promise<string | null>
 ```
 
@@ -90,12 +109,14 @@ Creates a new opinion box by spending tokens from a main box.
 async function create_opinion(
     explorerUri: string,
     token_amount: number,
-    type_nft_id: string,
+    type_id: string,
     object_pointer: string | undefined,
     polarization: boolean,
     content: object | string | null,
     is_locked: boolean = false,
-    main_box: RPBox
+    main_box: RPBox,
+    signer: Signer = new NautilusSigner(),
+    options: ContentOptions = {}
 ): Promise<string | null>
 ```
 
@@ -110,7 +131,8 @@ async function update_opinion(
     token_amount_delta: number = 0,
     extra_erg: bigint = 0n,
     is_locked?: boolean,
-    main_box?: RPBox
+    main_box?: RPBox,
+    options: ContentOptions = {}
 ): Promise<string | null>
 ```
 
@@ -156,7 +178,7 @@ async function fetchAllUserProfiles(
     explorerUri: string,
     is_self_defined: boolean | null = null,
     types: string[] = [],
-    availableTypes: Map<string, TypeNFT>
+    availableTypes: Map<string, OpinionType>
 ): Promise<ReputationProof[]>
 ```
 
@@ -197,7 +219,7 @@ if (profile) {
 **Notes:**
 - Fetches all unspent boxes associated with the provided token ID.
 - Reconstructs the profile using the same logic as `fetchAllUserProfiles` and `fetchAllProfiles`.
-- Type metadata will only be available if the corresponding `TypeNFT` information can be resolved; otherwise, unknown types are returned with placeholder values.
+- Type metadata is available only for the formals that the library knows (`typeRegistry`). A box of a type that it does not know gets the type "Unknown Type", and a reader does not use it.
 - Returns the first reconstructed profile, since all boxes associated with a token belong to the same reputation proof.
 
 #### `updateReputationProofList`
@@ -206,15 +228,19 @@ Searches and updates a list of reputation proofs based on a search term.
 async function updateReputationProofList(
     explorerUri: string,
     connected: boolean,
-    availableTypes: Map<string, TypeNFT>,
+    availableTypes: Map<string, OpinionType>,
     search: string | null
 ): Promise<Map<string, ReputationProof>>
 ```
 
-#### `fetchTypeNfts`
-Fetches all available Type NFTs from the blockchain.
+#### Types and descriptors
+`typeRegistry(...lists)` gives a `Map<string, OpinionType>` with the built-in types (`reputation-profile`, `proof-by-token`, `plain-text`) and the types that you add. `parseDescriptor(text)` reads a descriptor file (tags, prose and formal) and gives its `digest`. `opinionTypeFromDescriptor(descriptor)` makes an `OpinionType` from it. `registerType(text)` adds a type to the store of the web application (and keeps it in the browser). `REPUTATION_PROFILE_TYPE_ID`, `PROOF_BY_TOKEN_TYPE_ID` and `PLAIN_TEXT_TYPE_ID` are the ids of the built-in types.
+
+#### `resolveBoxContent` / `resolveProofContents`
+Get the content of the boxes in mode `id` from a `ContentStore`. A box uses the bytes of a store only if their digest is R9.
 ```typescript
-async function fetchTypeNfts(explorerUri: string): Promise<Map<string, TypeNFT>>
+async function resolveBoxContent(box: RPBox, store: ContentStore): Promise<RPBox['content']>
+async function resolveProofContents(proof: ReputationProof, store: ContentStore): Promise<void>
 ```
 
 #### `searchBoxes`
@@ -223,9 +249,9 @@ Async generator for searching unspent boxes with specific registers.
 async function* searchBoxes(
     explorerUri: string,
     token_id?: string,
-    type_nft_id?: string,
+    type_id?: string,     // digest of the formal of the type (R4)
     object_pointer?: string,
-    is_locked?: boolean,
+    is_locked?: boolean,  // filtered on the client: R6 is a pair and the explorer cannot filter it
     polarization?: boolean,
     content?: string | object,
     owner_ergotree?: string,

@@ -1,7 +1,7 @@
-import { OutputBuilder, SAFE_MIN_BOX_VALUE, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress, SColl, SByte, SBool } from '@fleet-sdk/core';
+import { OutputBuilder, SAFE_MIN_BOX_VALUE, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs.js';
-import { hexToBytes, hexOrUtf8ToBytes } from './utils.js';
-import { stringToBytes } from '@scure/base';
+import { hexOrUtf8ToBytes, hexToBytes } from './utils.js';
+import { buildRegisters, encodeContent } from './registers.js';
 import {} from './ReputationProof.js';
 import { NautilusSigner } from './signer.js';
 /**
@@ -9,10 +9,10 @@ import { NautilusSigner } from './signer.js';
  * Returns the built TransactionBuilder for chaining or execution.
  * Reads wallet address / UTXOs / height through the supplied `signer`.
  */
-async function _build_create_opinion(signer, explorerUri, token_amount, type_nft_id, object_pointer, polarization, content, is_locked = false, main_box) {
+async function _build_create_opinion(signer, explorerUri, token_amount, type_id, object_pointer, polarization, content, is_locked = false, main_box, options = {}) {
     console.log("Generating reputation proof with parameters:", {
         token_amount,
-        type_nft_id,
+        type_id,
         object_pointer,
         polarization,
         content,
@@ -26,19 +26,6 @@ async function _build_create_opinion(signer, explorerUri, token_amount, type_nft
         throw new Error("Could not get the creator's address from the wallet.");
     }
     const creatorP2PKAddress = ErgoAddress.fromBase58(creatorAddressString);
-    // Fetch the Type NFT boxes to be used in dataInputs. This is required by the contract.
-    const typeTokenIds = new Set();
-    typeTokenIds.add(main_box.type.tokenId);
-    const dataInputs = [];
-    for (const tokenId of typeTokenIds) {
-        const response = await fetch(`${explorerUri}/api/v1/boxes/byTokenId/${tokenId}`);
-        if (response.ok) {
-            const box = (await response.json()).items[0];
-            if (box)
-                dataInputs.push(box);
-        }
-    }
-    console.log("Data Inputs (Type NFTs):", dataInputs);
     // Inputs for the transaction
     const utxos = await signer.getUtxos();
     const inputs = [main_box.box, ...utxos];
@@ -66,15 +53,16 @@ async function _build_create_opinion(signer, explorerUri, token_amount, type_nft
     if (!propositionBytes) {
         throw new Error(`Could not get proposition bytes from address ${creatorAddressString}.`);
     }
-    const raw_content = typeof (content) === "object" ? JSON.stringify(content) : content ?? "";
-    const new_registers = {
-        R4: SColl(SByte, hexToBytes(type_nft_id) ?? "").toHex(),
-        R5: SColl(SByte, hexOrUtf8ToBytes(object_pointer) ?? "").toHex(),
-        R6: SBool(is_locked).toHex(),
-        R7: SColl(SByte, propositionBytes).toHex(),
-        R8: SBool(polarization).toHex(),
-        R9: SColl(SByte, stringToBytes("utf8", raw_content)).toHex(),
-    };
+    // R9 holds the content, or its digest in mode id (then the content goes to the content store).
+    const encoded = await encodeContent(content, options);
+    const new_registers = buildRegisters({
+        type_id,
+        object: hexOrUtf8ToBytes(object_pointer),
+        locked: is_locked,
+        owner: propositionBytes,
+        positive: polarization,
+        content: encoded,
+    });
     opinion_box_output.setAdditionalRegisters(new_registers);
     outputs.push(opinion_box_output);
     console.log("Inputs:", inputs);
@@ -85,7 +73,6 @@ async function _build_create_opinion(signer, explorerUri, token_amount, type_nft
         .to(outputs)
         .sendChangeTo(creatorP2PKAddress)
         .payFee(RECOMMENDED_MIN_FEE_VALUE)
-        .withDataFrom(dataInputs)
         .build();
     return builder;
 }
@@ -93,17 +80,19 @@ async function _build_create_opinion(signer, explorerUri, token_amount, type_nft
  * Generates or modifies a reputation proof by building and submitting a transaction.
  * @param explorerUri The URI of the Ergo explorer to fetch box data.
  * @param token_amount The amount of the token for the new proof box.
- * @param type_nft_id The Type NFT ID associated with the proof.
+ * @param type_id The id of the opinion type: the digest of its formal (R4).
  * @param object_pointer An optional pointer to the object being evaluated.
  * @param polarization A boolean indicating the polarization of the opinion.
  * @param content The content associated with the opinion, can be an object or string.
  * @param is_locked A boolean indicating if the opinion is locked.
  * @param main_box The main RPBox containing the reputation tokens to spend.
+ * @param signer The signer of the transaction.
+ * @param options How the content goes in the box: `content_mode` and `content_store`.
  * @returns The transaction ID if successful, otherwise null.
  */
-export async function create_opinion(explorerUri, token_amount, type_nft_id, object_pointer, polarization, content, is_locked = false, main_box, signer = new NautilusSigner()) {
+export async function create_opinion(explorerUri, token_amount, type_id, object_pointer, polarization, content, is_locked = false, main_box, signer = new NautilusSigner(), options = {}) {
     try {
-        const builder = await _build_create_opinion(signer, explorerUri, token_amount, type_nft_id, object_pointer, polarization, content, is_locked, main_box);
+        const builder = await _build_create_opinion(signer, explorerUri, token_amount, type_id, object_pointer, polarization, content, is_locked, main_box, options);
         const result = await signer.finalize(builder);
         if (result.kind === 'submitted') {
             console.log("Transaction ID -> ", result.txId);
@@ -126,8 +115,8 @@ export async function create_opinion(explorerUri, token_amount, type_nft_id, obj
  * {@link UnsignedSigner}, the unsigned EIP-12 transaction for external signing.
  * Throws on failure instead of swallowing the error with a browser `alert`.
  */
-export async function create_opinion_with_signer(signer, explorerUri, token_amount, type_nft_id, object_pointer, polarization, content, is_locked = false, main_box) {
-    const builder = await _build_create_opinion(signer, explorerUri, token_amount, type_nft_id, object_pointer, polarization, content, is_locked, main_box);
+export async function create_opinion_with_signer(signer, explorerUri, token_amount, type_id, object_pointer, polarization, content, is_locked = false, main_box, options = {}) {
+    const builder = await _build_create_opinion(signer, explorerUri, token_amount, type_id, object_pointer, polarization, content, is_locked, main_box, options);
     return signer.finalize(builder);
 }
 /**
@@ -136,7 +125,7 @@ export async function create_opinion_with_signer(signer, explorerUri, token_amou
  *
  * @param explorerUri The URI of the Ergo explorer to fetch box data.
  * @param token_amount The amount of the token for the new proof box.
- * @param type_nft_id The Type NFT ID associated with the proof.
+ * @param type_id The id of the opinion type: the digest of its formal (R4).
  * @param object_pointer An optional pointer to the object being evaluated.
  * @param polarization A boolean indicating the polarization of the opinion.
  * @param content The content associated with the opinion, can be an object or string.
@@ -144,6 +133,6 @@ export async function create_opinion_with_signer(signer, explorerUri, token_amou
  * @param main_box The main RPBox containing the reputation tokens to spend.
  * @returns The TransactionBuilder after .build() for chaining.
  */
-export async function create_opinion_chained(explorerUri, token_amount, type_nft_id, object_pointer, polarization, content, is_locked = false, main_box, signer = new NautilusSigner()) {
-    return _build_create_opinion(signer, explorerUri, token_amount, type_nft_id, object_pointer, polarization, content, is_locked, main_box);
+export async function create_opinion_chained(explorerUri, token_amount, type_id, object_pointer, polarization, content, is_locked = false, main_box, signer = new NautilusSigner(), options = {}) {
+    return _build_create_opinion(signer, explorerUri, token_amount, type_id, object_pointer, polarization, content, is_locked, main_box, options);
 }

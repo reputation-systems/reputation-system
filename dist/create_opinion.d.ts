@@ -1,19 +1,22 @@
 import { TransactionBuilder } from '@fleet-sdk/core';
+import { type ContentOptions } from './registers.js';
 import { type RPBox } from './ReputationProof.js';
 import { type Signer, type SignerResult } from './signer.js';
 /**
  * Generates or modifies a reputation proof by building and submitting a transaction.
  * @param explorerUri The URI of the Ergo explorer to fetch box data.
  * @param token_amount The amount of the token for the new proof box.
- * @param type_nft_id The Type NFT ID associated with the proof.
+ * @param type_id The id of the opinion type: the digest of its formal (R4).
  * @param object_pointer An optional pointer to the object being evaluated.
  * @param polarization A boolean indicating the polarization of the opinion.
  * @param content The content associated with the opinion, can be an object or string.
  * @param is_locked A boolean indicating if the opinion is locked.
  * @param main_box The main RPBox containing the reputation tokens to spend.
+ * @param signer The signer of the transaction.
+ * @param options How the content goes in the box: `content_mode` and `content_store`.
  * @returns The transaction ID if successful, otherwise null.
  */
-export declare function create_opinion(explorerUri: string, token_amount: number, type_nft_id: string, object_pointer: string | undefined, polarization: boolean, content: object | string | null, is_locked: boolean | undefined, main_box: RPBox, signer?: Signer): Promise<string | null>;
+export declare function create_opinion(explorerUri: string, token_amount: number, type_id: string, object_pointer: string | undefined, polarization: boolean, content: object | string | null, is_locked: boolean | undefined, main_box: RPBox, signer?: Signer, options?: ContentOptions): Promise<string | null>;
 /**
  * Signer-aware variant of {@link create_opinion} for non-browser callers
  * (Node, MCP servers, agents). Takes an explicit {@link Signer} and returns the
@@ -21,14 +24,14 @@ export declare function create_opinion(explorerUri: string, token_amount: number
  * {@link UnsignedSigner}, the unsigned EIP-12 transaction for external signing.
  * Throws on failure instead of swallowing the error with a browser `alert`.
  */
-export declare function create_opinion_with_signer(signer: Signer, explorerUri: string, token_amount: number, type_nft_id: string, object_pointer: string | undefined, polarization: boolean, content: object | string | null, is_locked: boolean | undefined, main_box: RPBox): Promise<SignerResult>;
+export declare function create_opinion_with_signer(signer: Signer, explorerUri: string, token_amount: number, type_id: string, object_pointer: string | undefined, polarization: boolean, content: object | string | null, is_locked: boolean | undefined, main_box: RPBox, options?: ContentOptions): Promise<SignerResult>;
 /**
  * Creates a new opinion and returns the TransactionBuilder for chaining.
  * Use this when you need to chain multiple transactions together.
  *
  * @param explorerUri The URI of the Ergo explorer to fetch box data.
  * @param token_amount The amount of the token for the new proof box.
- * @param type_nft_id The Type NFT ID associated with the proof.
+ * @param type_id The id of the opinion type: the digest of its formal (R4).
  * @param object_pointer An optional pointer to the object being evaluated.
  * @param polarization A boolean indicating the polarization of the opinion.
  * @param content The content associated with the opinion, can be an object or string.
@@ -36,4 +39,4 @@ export declare function create_opinion_with_signer(signer: Signer, explorerUri: 
  * @param main_box The main RPBox containing the reputation tokens to spend.
  * @returns The TransactionBuilder after .build() for chaining.
  */
-export declare function create_opinion_chained(explorerUri: string, token_amount: number, type_nft_id: string, object_pointer: string | undefined, polarization: boolean, content: object | string | null, is_locked: boolean | undefined, main_box: RPBox, signer?: Signer): Promise<TransactionBuilder>;
+export declare function create_opinion_chained(explorerUri: string, token_amount: number, type_id: string, object_pointer: string | undefined, polarization: boolean, content: object | string | null, is_locked: boolean | undefined, main_box: RPBox, signer?: Signer, options?: ContentOptions): Promise<TransactionBuilder>;

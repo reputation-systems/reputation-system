@@ -17,7 +17,7 @@
 <div class="card" class:negative={!box.polarization}>
 	<div class="card-header">
 		<span class="polarity-icon">{box.polarization ? "👍" : "👎"}</span>
-		<span class="object-type">{box.type.typeName || "PlainText"}</span>
+		<span class="object-type">{box.type.name || "PlainText"}</span>
 	</div>
 	<div class="card-body">
 		<p class="object-value" title={displayValue}>{displayValue}</p>

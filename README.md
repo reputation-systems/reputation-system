@@ -25,92 +25,68 @@ The GitHub Actions workflow also creates a `.tgz` package on every run and attac
 
 ## 1. Summary
 
-This document describes a decentralized reputation system built on the Ergo blockchain. The system enables the creation, management, and verification of reputation proofs in an atomic, secure, and transparent way. Its architecture is based on two interdependent ErgoScript contracts:
+This document describes a reputation system on the Ergo blockchain. The system lets an owner make, change and check reputation proofs in a safe and open way.
 
-1. **"Digital Public Good" Contract (Type NFT)**: Defines immutable standards for reputation types, reputation tokens, or specific opinions.
-2. **"Reputation Token" Contract**: Governs the boxes (UTXOs) that contain actual reputation proofs, ensuring state consistency and owner control.
+The system has one ErgoScript contract: the **reputation proof contract**. The protocol is in the descriptor `src/lib/descriptors/ergo-reputation-proof.descriptor`. It is a copy of the descriptor of the same name in `nodo`, with its tags, its prose and its formal. The script of the contract (`src/lib/contracts/reputation_proof.es`) is the script at the end of that descriptor, with no change. A test compiles it and compares the ErgoTree with `contract.ergo_tree` of the descriptor.
+
+An older version of the system used a second contract ("Digital Public Good") for Type NFTs. It is gone. A type now needs no token and no deployment. Boxes of the older contract use another ErgoTree, and this library does not read them.
 
 ---
 
 ## 2. System Architecture
 
-### 2.1. "Digital Public Good" Contract (Type NFT)
+### 2.1. Opinion types
 
-This contract protects a box containing a **unique NFT** and metadata defining a reputation type. It provides the **public and immutable standard** that other reputation boxes must reference.
+A type is a **descriptor** of the class `opinion-type`. A descriptor has three parts: the **tags**, the **prose** and the **formal**. Only the formal gives the identity of the type: its id is the blake2b-256 digest of the formal. The tags and the prose give context to people and are not a part of the id.
 
-#### **Register Structure**
+The `R4` register of a box holds the 32 bytes of that digest. Any type can go on the ledger with no deployment. A reader maps `R4` to a type with the formals that it knows. A reader that does not know the formal of an `R4` does not use the opinion. A change to the formal of a type gives another `R4`.
 
-| Register | Type | Description |
-| --- | --- | --- |
-| **R4** | `Coll[Byte]` | `name`: Name of the type. |
-| **R5** | `Coll[Byte]` | `description`: Purpose and usage notes. |
-| **R6** | `Coll[Byte]` | `schemaURI`: Link to a schema (JSON, IPFS) for proof data. |
-| **R7** | `Boolean` | `isReputationProof`: `true` if this type is used for reputation/opinions. |
+The library has these types, with their descriptors in `src/lib/descriptors/`:
 
----
+| Type | Use |
+| --- | --- |
+| `reputation-profile` | The reserve box of a proof (see 2.3). |
+| `proof-by-token` | An opinion of one proof about another proof. The object is a proof token id. |
+| `plain-text` | An opinion about a text. It has the same id as the descriptor in `nodo`. |
 
-### 2.2. "Reputation Token" Contract (Reputation Box)
+An application keeps the descriptors of its own types in its own repository, and gives them to the library with `typeRegistry(...)` or `registerType(...)`. The "Types" view of the web application shows the known types, and lets the user add a type from a descriptor.
 
-This contract governs a **reputation proof box**, representing part of a distributed collection that must remain coherent.
+### 2.2. The reputation proof contract
 
-#### **Register and Token Structure**
+The proof is a token. Each box of the proof holds the proof token as its first token, and holds one opinion. The amount of the token in the box is the weight of the opinion.
 
 | Element | Type | Description |
 | --- | --- | --- |
-| **Token(0)** | `(Coll[Byte], Long)` | `(repTokenId, amount)`: The reputation token. |
-| **R4** | `Coll[Byte]` | `typeNftTokenId`: The Type NFT (DPG) this box adheres to. |
-| **R5** | `Coll[Byte]` | `uniqueObjectData`: Data identifying the rated object. |
-| **R6** | `Boolean` | `isLocked`: If `true`, the box becomes immutable. |
-| **R7** | `Coll[Byte]` | `blake2b256(propositionBytes)` of the **owner script**. |
-| **R8** | `Boolean` | `positive/negative` |
-| **R9** | `Coll[Byte]` | `content` Any custom data: utf-8, json, plain text, raw bytes, ... |
+| **Token(0)** | `(Coll[Byte], Long)` | `(proofTokenId, amount)`: the proof token. The amount is the weight. |
+| **R4** | `Coll[Byte]` | The digest of the formal of the opinion type. |
+| **R5** | `Coll[Byte]` | The object of the opinion, as the type gives it. If R5 is the proof token id, the box is a reserve box. |
+| **R6** | `(Boolean, Boolean)` | `(locked, id)`. `locked`: the box is locked. `id`: the mode of R9. |
+| **R7** | `Coll[Byte]` | The `propositionBytes` of the owner. |
+| **R8** | `Boolean` | `true` for a positive opinion. |
+| **R9** | `Coll[Byte]` | The content (mode inline), or the digest of the content (mode id). |
 
----
+**Mode of R9.** In mode **inline** (`id` is `false`), R9 holds the content with no change. A box holds at most 4096 bytes. When the content does not fit, the publisher uses mode **id** (`id` is `true`): R9 holds the blake2b-256 digest of the content, and the content goes in another place. The library selects the mode with `content_mode` (`inline`, `id` or `auto`), and `auto` is the default. In mode `id`, the application gives a `ContentStore`, a source of content by digest. For example, the FILE_SOURCE boxes of `source-application` can be one. A reader uses the bytes of a store only if their digest is R9. If it cannot get the content, the other registers of the box still count.
 
-#### **Spending Logic**
+**Spending rules.**
 
-**2.2.1. Admin Path (Signature Required)**
-Used for managing collections (issuing, updating, freezing).
+* **Owner path.** The transaction has an input with the `propositionBytes` of R7 (the script of that input checks the signature). The boxes of the proof in the outputs have the same total amount of the proof token, at least the same total amount of each other token, and at least the same total nanoERG as the boxes of the proof in the inputs. No data input is needed.
+* **Locked box.** If `locked` is `true`, the transaction also makes a box of the proof with the same R4, R5, R6, R8 and R9. So the owner cannot unlock the box, cannot change its mode, cannot change its content, and cannot change the polarity of its opinion.
+* **ERG top-up path (public).** Anyone can spend a box if the transaction makes exactly one box with the same ErgoTree, the same tokens, the same registers R4 to R9, and at least the same nanoERG.
 
-* **Authorization**: Verified via owner's script hash in `R7`.
-* **Binding**: The Type NFT (DPG) must be in `dataInputs` and match `R4`.
-* **Atomic Consistency**: All sibling reputation boxes (same `repTokenId`) must be included in the transaction to ensure the `totalSupply` is preserved and validated.
+**Searching.** The explorer search (`POST /api/v1/boxes/unspent/search`) matches R4, R5 and R8 by their value. R6 is one value, a pair, so the explorer cannot filter by `locked` or by `id` alone: the library filters these on the client.
 
-**2.2.2. ERG Top-Up Path (Public)**
-Allows anyone to prevent box destruction by storage rent.
+### 2.3. The reserve box
 
-* The successor must be an **identical copy** (script, registers, tokens).
-* The ERG value must be **greater than or equal** to the input.
-
----
-
-#### **2.3 Reputation Box's R5 Organic Specification (Hierarchical Reference)**
-
-When Type NFT's `R7` is `true`, reputation box's `R5` follows an organic, length-based hierarchy in segments of 32 bytes to define the scope of the reputation.
-
-| Size | Structure | Interpretation | Scope |
-| --- | --- | --- | --- |
-| **32b** | `[ID]` | **Reputation Token** | Local (Ergo) |
-| **64b** | `[Token][Box]` | **Specific Opinion** | Local (Ergo) |
-| **64b** | `[Net][Token]` | **Reputation Token** | External Network |
-| **96b** | `[Net][Token][Box]` | **Specific Opinion** | External Network |
-
-* **Contextual Resolution**: If 64 bytes are provided, the system determines if it is an *Opinion* or an *External Token* by checking if the first segment matches a known Token ID or a Network ID.
+A box whose R5 is the proof token id is a **reserve box**. It holds the tokens that the owner did not give to an opinion. The library makes it with the type `reputation-profile` (`REPUTATION_PROFILE_TYPE_ID`). Its content is the profile text of the owner.
 
 ---
 
 ## 3. System Interaction Flow
 
-1. **Creating a Standard**: A participant creates a **Type NFT** (Digital Public Good).
-* To define a **General Reputation**, `R4` contains a 32-byte Token ID.
-* To define a **Specific Opinion**, `R4` contains a 64-byte `[Token][Box]` reference.
-
-
-2. **Issuing Reputation**: An owner issues **Reputation Boxes** linked to the Type NFT.
-3. **Cross-Chain Referencing**: For assets on other chains, the Type NFT is created with a 64b or 96b `R4` including the `Network_ID`.
-4. **Sustaining the System**: Community members top up boxes with ERG to ensure long-term persistence without owner intervention.
-
----
+1. **Creating a proof**: the owner mints the proof token in a reserve box (`create_profile`).
+2. **Choosing a type**: any opinion type goes on the ledger with no deployment. The publisher takes the digest of its formal for R4.
+3. **Giving an opinion**: the owner moves a part of the weight from the reserve box to a new box with R4, R5, R8 and R9 (`create_opinion`). With `locked`, the opinion cannot be changed after.
+4. **Sustaining the system**: community members top up boxes with ERG to keep them alive, with no help from the owner.
 
 ---
 
@@ -128,12 +104,12 @@ Why do we "burn" or "sacrifice" ERG and tokens? In a decentralized world, trust 
 Reputation is not a single number; it's a collection of **Reputation Boxes**. Each box represents a specific piece of information or an opinion, linked to a **Type**. This modularity allows for a rich, multi-faceted reputation that can be updated, expanded, or even partially deleted (returning the tokens to your main profile).
 
 ### 5.4. Types (The Standards)
-**Types** are the "Digital Public Goods" of the system. They define the rules and the meaning of a reputation box. Because they are unique NFTs, they provide an immutable standard that everyone can agree on. For example, a "Judge" type or a "Web URL" type ensures that everyone interpreting the data knows exactly what it represents.
+**Types** give the meaning of a reputation box. A type is a descriptor, and its identity is the digest of its formal: two parties that write the same formal get the same type, with no token and no deployment. For example, a "Judge" type or a "Web URL" type tells everyone who reads the data what it represents. A reader that does not know a formal does not use the boxes of that type.
 
 ---
 
 ## 6. Conclusion
 
-This system introduces a **formally verifiable framework** for decentralized reputation. By utilizing an organic, segment-based reference model in `R4`, it distinguishes between general reputation tokens and specific opinions across multiple chains without requiring protocol forks or complex versioning.
+This system introduces a **formally verifiable framework** for decentralized reputation. By identifying a type with the digest of its formal, it gives any party the way to define a new type without a deployment, a token or a permission.
 
 Leveraging Ergo’s **eUTXO model**, the protocol transforms trust assertions into **immutable, community-verifiable, and sustainable digital assets**.

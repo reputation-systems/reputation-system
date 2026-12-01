@@ -78,7 +78,7 @@
             const txId = await create_opinion(
                 $explorer_uri,
                 token_amount,
-                selectedProof.types[0].tokenId,
+                selectedProof.types[0].id,
                 object_to_assign,
                 !is_negative,
                 data,
@@ -143,7 +143,7 @@
                 {#each Array.from(proofs.values()) as proof (proof.token_id)}
                     {#if proof.can_be_spend}
                         <option value={proof.token_id}>
-                            {proof.types.map((t) => t.typeName).join(", ")} (Total:
+                            {proof.types.map((t) => t.name).join(", ")} (Total:
                             {proof.total_amount}) - ID: {proof.token_id.substring(
                                 0,
                                 10,
@@ -260,7 +260,7 @@
                     <strong>Updating Proof:</strong>
                     <span
                         >{selectedProof?.types
-                            .map((t) => t.typeName)
+                            .map((t) => t.name)
                             .join(", ") ?? "Unknown"} ({selectedProof?.token_id.substring(
                             0,
                             10,

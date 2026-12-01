@@ -1,0 +1,11 @@
+tags: plain-text, text
+
+An opinion about a text: the object is the UTF-8 bytes of the text, and the opinion is about the
+thing that the text names. Only a person can read what the text means: a node does not
+use these opinions to decide.
+
+=== formal
+about=the thing that the text names; only a person reads it
+class=opinion-type
+name=plain-text
+object=the UTF-8 bytes of a text

@@ -1,13 +1,14 @@
-import { OutputBuilder, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress, SColl, SByte, SBool } from '@fleet-sdk/core';
+import { OutputBuilder, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress } from '@fleet-sdk/core';
+import { parse as sparse } from '@fleet-sdk/serializer';
 import { ergo_tree_address } from './envs.js';
 import { hexToBytes, hexOrUtf8ToBytes } from './utils.js';
-import { stringToBytes } from '@scure/base';
+import { buildRegisters, encodeContent } from './registers.js';
 import {} from './ReputationProof.js';
 /**
  * Internal function that builds the update_opinion transaction.
  * Returns the built TransactionBuilder for chaining or execution.
  */
-async function _build_update_opinion(explorerUri, opinion_box, polarization, content, token_amount_delta = 0, extra_erg = 0n, is_locked, main_box) {
+async function _build_update_opinion(explorerUri, opinion_box, polarization, content, token_amount_delta = 0, extra_erg = 0n, is_locked, main_box, options = {}) {
     // Validate: opinion_box must not be locked
     if (opinion_box.is_locked) {
         throw new Error("Cannot update a locked opinion box. Locked boxes are immutable.");
@@ -36,21 +37,6 @@ async function _build_update_opinion(explorerUri, opinion_box, polarization, con
         throw new Error("Could not get the creator's address from the wallet.");
     }
     const creatorP2PKAddress = ErgoAddress.fromBase58(creatorAddressString);
-    // Fetch the Type NFT boxes to be used in dataInputs
-    const typeTokenIds = new Set();
-    typeTokenIds.add(opinion_box.type.tokenId);
-    if (main_box)
-        typeTokenIds.add(main_box.type.tokenId);
-    const dataInputs = [];
-    for (const tokenId of typeTokenIds) {
-        const response = await fetch(`${explorerUri}/api/v1/boxes/byTokenId/${tokenId}`);
-        if (response.ok) {
-            const box = (await response.json()).items[0];
-            if (box)
-                dataInputs.push(box);
-        }
-    }
-    console.log("Data Inputs (Type NFTs):", dataInputs);
     // Inputs for the transaction
     const utxos = await ergo.get_utxos();
     const inputs = main_box
@@ -99,39 +85,27 @@ async function _build_update_opinion(explorerUri, opinion_box, polarization, con
     // Determine final values (use new value if provided, otherwise keep existing)
     const finalPolarization = polarization !== undefined ? polarization : opinion_box.polarization;
     const finalIsLocked = is_locked !== undefined ? is_locked : opinion_box.is_locked;
-    // For content: undefined means keep existing, null means clear it
-    let raw_content;
+    // For content: undefined keeps the existing content, null clears it.
+    // An existing content in mode id keeps its mode and its digest (R9 does not change).
+    let encoded;
     if (content === undefined) {
-        // Keep existing content - extract from R9
-        const existingContent = opinion_box.content;
-        if (existingContent === null) {
-            raw_content = "";
-        }
-        else if (typeof existingContent === "object") {
-            raw_content = JSON.stringify(existingContent);
-        }
-        else {
-            raw_content = existingContent;
-        }
-    }
-    else if (content === null) {
-        raw_content = "";
-    }
-    else if (typeof content === "object") {
-        raw_content = JSON.stringify(content);
+        // Copy the bytes of R9 as they are: parsing and writing a JSON again can change them.
+        const r9 = opinion_box.box.additionalRegisters.R9;
+        const bytes = r9 ? (sparse(r9)) : new Uint8Array();
+        encoded = { id: opinion_box.content_mode === "id", r9: bytes, content: bytes };
     }
     else {
-        raw_content = content;
+        encoded = await encodeContent(content, options);
     }
-    // Set registers for opinion box
-    const opinion_registers = {
-        R4: SColl(SByte, hexToBytes(opinion_box.type.tokenId) ?? "").toHex(),
-        R5: SColl(SByte, hexOrUtf8ToBytes(opinion_box.object_pointer) ?? "").toHex(),
-        R6: SBool(finalIsLocked).toHex(),
-        R7: SColl(SByte, propositionBytes).toHex(),
-        R8: SBool(finalPolarization).toHex(),
-        R9: SColl(SByte, stringToBytes("utf8", raw_content)).toHex(),
-    };
+    // Registers of the opinion box
+    const opinion_registers = buildRegisters({
+        type_id: opinion_box.type.id,
+        object: hexOrUtf8ToBytes(opinion_box.object_pointer),
+        locked: finalIsLocked,
+        owner: propositionBytes,
+        positive: finalPolarization,
+        content: encoded,
+    });
     opinion_box_output.setAdditionalRegisters(opinion_registers);
     outputs.push(opinion_box_output);
     // --- Build MAIN BOX output (only if main_box is provided) ---
@@ -159,7 +133,6 @@ async function _build_update_opinion(explorerUri, opinion_box, polarization, con
         .to(outputs)
         .sendChangeTo(creatorP2PKAddress)
         .payFee(RECOMMENDED_MIN_FEE_VALUE)
-        .withDataFrom(dataInputs)
         .build();
     return builder;
 }
@@ -167,7 +140,7 @@ async function _build_update_opinion(explorerUri, opinion_box, polarization, con
  * Updates an existing opinion box by recreating it with modified parameters.
  * The main_box is optional and only required if token_amount_delta is non-zero.
  *
- * @param explorerUri Optional explorer URI for fetching Type NFT boxes.
+ * @param explorerUri Explorer URI (kept for compatibility; the contract needs no data input).
  * @param opinion_box The existing opinion box to update (must not be locked).
  * @param polarization Optional new polarization value (true = positive, false = negative).
  * @param content Optional new content (text, JSON object, or null). Pass undefined to keep existing.
@@ -175,11 +148,12 @@ async function _build_update_opinion(explorerUri, opinion_box, polarization, con
  * @param extra_erg Optional extra ERG to add on top of the existing opinion_box value.
  * @param is_locked Optional flag to lock the opinion box (only false -> true transition allowed).
  * @param main_box Optional main box to use for reputation token adjustments. Required if token_amount_delta != 0.
+ * @param options How a new content goes in the box: `content_mode` and `content_store`.
  * @returns The transaction ID if successful, otherwise null.
  */
-export async function update_opinion(explorerUri, opinion_box, polarization, content, token_amount_delta = 0, extra_erg = 0n, is_locked, main_box) {
+export async function update_opinion(explorerUri, opinion_box, polarization, content, token_amount_delta = 0, extra_erg = 0n, is_locked, main_box, options = {}) {
     try {
-        const builder = await _build_update_opinion(explorerUri, opinion_box, polarization, content, token_amount_delta, extra_erg, is_locked, main_box);
+        const builder = await _build_update_opinion(explorerUri, opinion_box, polarization, content, token_amount_delta, extra_erg, is_locked, main_box, options);
         const unsignedTransaction = builder.toEIP12Object();
         const signedTransaction = await ergo.sign_tx(unsignedTransaction);
         const transactionId = await ergo.submit_tx(signedTransaction);
@@ -196,7 +170,7 @@ export async function update_opinion(explorerUri, opinion_box, polarization, con
  * Updates an existing opinion and returns the TransactionBuilder for chaining.
  * Use this when you need to chain multiple transactions together.
  *
- * @param explorerUri Optional explorer URI for fetching Type NFT boxes.
+ * @param explorerUri Explorer URI (kept for compatibility; the contract needs no data input).
  * @param opinion_box The existing opinion box to update (must not be locked).
  * @param polarization Optional new polarization value (true = positive, false = negative).
  * @param content Optional new content (text, JSON object, or null). Pass undefined to keep existing.
@@ -204,8 +178,9 @@ export async function update_opinion(explorerUri, opinion_box, polarization, con
  * @param extra_erg Optional extra ERG to add on top of the existing opinion_box value.
  * @param is_locked Optional flag to lock the opinion box (only false -> true transition allowed).
  * @param main_box Optional main box to use for reputation token adjustments. Required if token_amount_delta != 0.
+ * @param options How a new content goes in the box: `content_mode` and `content_store`.
  * @returns The TransactionBuilder after .build() for chaining.
  */
-export async function update_opinion_chained(explorerUri, opinion_box, polarization, content, token_amount_delta = 0, extra_erg = 0n, is_locked, main_box) {
-    return _build_update_opinion(explorerUri, opinion_box, polarization, content, token_amount_delta, extra_erg, is_locked, main_box);
+export async function update_opinion_chained(explorerUri, opinion_box, polarization, content, token_amount_delta = 0, extra_erg = 0n, is_locked, main_box, options = {}) {
+    return _build_update_opinion(explorerUri, opinion_box, polarization, content, token_amount_delta, extra_erg, is_locked, main_box, options);
 }

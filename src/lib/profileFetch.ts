@@ -1,10 +1,12 @@
-import { parseCollByteToHex, hexToBytes, hexToUtf8, serializedToRendered } from './utils';
+import { parseCollByteToHex, hexToBytes, serializedToRendered } from './utils';
+import { parseR6, decodeContent } from './registers';
+import { unknownType, typeRegistry } from './descriptors';
 import {
     explorer_uri,
     ergo_tree_hash
 } from './envs';
 import { ErgoAddress, SByte, SColl } from '@fleet-sdk/core';
-import { type RPBox, type TypeNFT, type ReputationProof, type ApiBox } from './ReputationProof';
+import { type RPBox, type OpinionType, type ReputationProof, type ApiBox } from './ReputationProof';
 
 const API_BATCH_SIZE = 100; // Max items per request allowed by Explorer usually
 
@@ -12,8 +14,10 @@ const API_BATCH_SIZE = 100; // Max items per request allowed by Explorer usually
 
 /**
  * Converts an ApiBox to an RPBox (Reputation Proof Box).
+ * Returns null if the box is not a valid box of the protocol (R6 must be a pair of Booleans).
+ * A box whose R4 is not in `availableTypes` gets the type "Unknown Type": a reader does not use it.
  */
-export function convertToRPBox(box: ApiBox, token_id: string|null, availableTypes: Map<string, TypeNFT>): RPBox | null {
+export function convertToRPBox(box: ApiBox, token_id: string|null, availableTypes: Map<string, OpinionType>): RPBox | null {
     if (!box.assets?.length || token_id && box.assets[0].tokenId !== token_id) {
         return null; // Silent skip for efficiency
     }
@@ -23,28 +27,25 @@ export function convertToRPBox(box: ApiBox, token_id: string|null, availableType
         return null;
     }
 
-    const typeNftId = parseCollByteToHex(box.additionalRegisters.R4.renderedValue) ?? '';
-    const typeNft: TypeNFT = availableTypes.get(typeNftId) ?? {
-        tokenId: typeNftId,
-        boxId: '',
-        typeName: 'Unknown Type',
-        description: '...',
-        schemaURI: '',
-        isRepProof: false,
-    };
+    const r6 = parseR6(box.additionalRegisters.R6.serializedValue);
+    if (!r6) {
+        console.warn(`convertToRPBox: R6 of box ${box.boxId} is not a pair of Booleans. Skipping.`);
+        return null;
+    }
 
+    const typeId = parseCollByteToHex(box.additionalRegisters.R4.renderedValue) ?? '';
+    const type: OpinionType = availableTypes.get(typeId) ?? unknownType(typeId);
+
+    // R9: the content (mode inline) or the digest of the content (mode id).
+    // In mode id the content is unknown until `resolveContent` gets it by its digest.
     let boxContent: string | object | null = null;
+    let contentDigest: string | null = null;
     try {
         const rawValue = box.additionalRegisters.R9?.renderedValue;
-        if (rawValue) {
-            const potentialString = hexToUtf8(rawValue);
-            if (potentialString) {
-                try {
-                    boxContent = JSON.parse(potentialString);
-                } catch {
-                    boxContent = potentialString;
-                }
-            }
+        if (r6.id) {
+            contentDigest = parseCollByteToHex(rawValue)?.toLowerCase() ?? null;
+        } else if (rawValue) {
+            boxContent = decodeContent(hexToBytes(rawValue) ?? new Uint8Array());
         }
     } catch (e) {
         console.error(`convertToRPBox: Error parsing R9 for box ${box.boxId}`, e);
@@ -67,12 +68,14 @@ export function convertToRPBox(box: ApiBox, token_id: string|null, availableType
             transactionId: box.transactionId,
         },
         box_id: box.boxId,
-        type: typeNft,
+        type,
         token_id: token_id,
         token_amount: Number(box.assets[0].amount),
         object_pointer: objectPointer,
-        is_locked: box.additionalRegisters.R6.renderedValue === 'true',
+        is_locked: r6.locked,
         polarization: box.additionalRegisters.R8?.renderedValue === 'true',
+        content_mode: r6.id ? 'id' : 'inline',
+        content_digest: contentDigest,
         content: boxContent,
     };
 }
@@ -178,14 +181,14 @@ async function fetchReputationBoxes(
     // Note: Pagination across multiple "Types" queries is complex. 
     // Simplified strategy: We fetch potentially more than needed and slice the result.
 
-    for (const typeNftId of typesToSearch) {
+    for (const typeId of typesToSearch) {
         let internalOffset = offset;
         let itemsCollected = 0;
         let moreDataAvailable = true;
 
         const currentSearchRegisters = { ...baseRegisters };
-        if (typeNftId) {
-            currentSearchRegisters.R4 = typeNftId;
+        if (typeId) {
+            currentSearchRegisters.R4 = typeId;
         }
 
         // Keep fetching until we satisfy the limit or run out of data
@@ -220,21 +223,19 @@ async function fetchReputationBoxes(
                 const validBoxes = jsonData.items.filter((box: ApiBox) => {
                     if (!box.additionalRegisters.R4 || !box.additionalRegisters.R5 || !box.assets?.length) return false;
 
-                    const boxTypeNftId = parseCollByteToHex(box.additionalRegisters.R4.renderedValue);
+                    const boxTypeId = parseCollByteToHex(box.additionalRegisters.R4.renderedValue);
                     const boxObjectPointer = parseCollByteToHex(box.additionalRegisters.R5.renderedValue);
                     const tokenId = box.assets[0].tokenId;
-                    const isLocked = box.additionalRegisters.R6.renderedValue === 'true';
 
-                    // Standard validity check
-                    if (box.additionalRegisters.R6.renderedValue !== 'false' && box.additionalRegisters.R6.renderedValue !== 'true') return false;
-
+                    // Standard validity check: R6 is a pair of Booleans (the explorer cannot filter it)
+                    if (!parseR6(box.additionalRegisters.R6?.serializedValue)) return false;
 
                     // Self-defined logic
                     if (is_self_defined === true && boxObjectPointer !== tokenId) return false;
                     if (is_self_defined === false && boxObjectPointer === tokenId) return false;
 
                     // Type logic (Double check if API didn't filter strictly)
-                    if (types.length > 0 && !types.includes(boxTypeNftId ?? '')) return false;
+                    if (types.length > 0 && !types.includes(boxTypeId ?? '')) return false;
 
                     return true;
                 });
@@ -270,7 +271,7 @@ async function fetchReputationBoxes(
 async function _buildReputationProofs(
     explorerUri: string,
     initialBoxes: ApiBox[],
-    availableTypes: Map<string, TypeNFT>,
+    availableTypes: Map<string, OpinionType>,
     knownOwner?: { address: string, serialized: string }
 ): Promise<ReputationProof[]> {
     if (initialBoxes.length === 0) return [];
@@ -319,7 +320,7 @@ async function _buildReputationProofs(
                 proof.number_of_boxes += 1;
 
                 if (rpbox.object_pointer === tokenId) {
-                    const typeId = rpbox.type.tokenId;
+                    const typeId = rpbox.type.id;
                     if (!uniqueTypeIds.has(typeId)) {
                         uniqueTypeIds.add(typeId);
                         proof.types.push(rpbox.type);
@@ -360,7 +361,7 @@ export async function fetchAllUserProfiles(
     explorerUri: string,
     is_self_defined: boolean | null = null,
     types: string[] = [],
-    availableTypes: Map<string, TypeNFT>,
+    availableTypes: Map<string, OpinionType>,
     limit: number = 50,
     offset: number = 0
 ): Promise<ReputationProof[]> {
@@ -397,7 +398,7 @@ export async function fetchAllProfiles(
     explorerUri: string,
     is_self_defined: boolean | null = null,
     types: string[] = [],
-    availableTypes: Map<string, TypeNFT>,
+    availableTypes: Map<string, OpinionType>,
     limit: number = 50,
     offset: number = 0
 ): Promise<ReputationProof[]> {
@@ -437,7 +438,7 @@ export async function fetchProfileById(
         const profiles = await _buildReputationProofs(
             explorerUri,
             boxes,
-            new Map() // No types available in this context
+            typeRegistry() // Only the built-in types are known in this context
         );
 
         return profiles.length > 0 ? profiles[0] : null;

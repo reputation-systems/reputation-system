@@ -1,15 +1,15 @@
 <script lang="ts">
     import { create_profile } from "$lib/create_profile";
     import { explorer_uri } from "$lib/store";
-    import type { ReputationProof, TypeNFT } from "$lib/ReputationProof";
+    import type { ReputationProof, OpinionType } from "$lib/ReputationProof";
 
     export let connected: boolean;
-    export let types: Map<string, TypeNFT>;
+    export let types: Map<string, OpinionType>;
 
     let currentStep = 1;
     const totalSteps = 4;
 
-    let type_nft_id: string = "";
+    let type_id: string = "";
     let token_amount: number = 1000000;
     let data: object | string | null = null;
     let contentString: string = "";
@@ -30,9 +30,9 @@
         errorMessage = "";
         successMessage = "";
 
-        if (!type_nft_id || token_amount <= 0) {
+        if (!type_id || token_amount <= 0) {
             errorMessage =
-                "Please fill in all required fields: Type NFT Standard and Token Amount.";
+                "Please fill in all required fields: Opinion type and Token Amount.";
             isLoading = false;
             return;
         }
@@ -41,7 +41,7 @@
             const txId = await create_profile(
                 $explorer_uri,
                 token_amount,
-                type_nft_id,
+                type_id,
                 data,
             );
 
@@ -72,7 +72,7 @@
         }
     }
 
-    $: selectedType = type_nft_id ? types.get(type_nft_id) : null;
+    $: selectedType = type_id ? types.get(type_id) : null;
 </script>
 
 <div class="wizard-container">
@@ -90,21 +90,21 @@
         {#if currentStep === 1}
             <h4>Step 1: Choose Proof Standard</h4>
             <label for="type-nft-select"
-                >Type NFT Standard<span class="required">*</span></label
+                >Opinion type<span class="required">*</span></label
             >
             <select
                 id="type-nft-select"
                 class="input"
-                bind:value={type_nft_id}
+                bind:value={type_id}
                 required
                 disabled={isLoading}
             >
                 <option value="" disabled selected>
                     -- Please choose a standard --
                 </option>
-                {#each Array.from(types.values()) as type (type.tokenId)}
-                    <option value={type.tokenId}>
-                        {type.typeName} - {type.tokenId.slice(0, 6)}
+                {#each Array.from(types.values()) as type (type.id)}
+                    <option value={type.id}>
+                        {type.name} - {type.id.slice(0, 6)}
                     </option>
                 {/each}
             </select>
@@ -152,8 +152,8 @@
             <h4>Step 4: Summary and Submit</h4>
             <div class="summary">
                 <p>
-                    <strong>Standard (Type NFT):</strong>
-                    <span>{selectedType?.typeName ?? "Unknown Type"}</span>
+                    <strong>Opinion type:</strong>
+                    <span>{selectedType?.name ?? "Unknown Type"}</span>
                 </p>
                 <p>
                     <strong>Initial Pointer:</strong>
@@ -193,7 +193,7 @@
         >
         <button
             on:click={nextStep}
-            disabled={currentStep === totalSteps || !type_nft_id}
+            disabled={currentStep === totalSteps || !type_id}
             >Next &rarr;</button
         >
     </div>

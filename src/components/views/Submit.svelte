@@ -1,11 +1,11 @@
 <script lang="ts">
     import CreateProofWizard from "./CreateProofWizard.svelte";
     import UpdateProofWizard from "./UpdateProofWizard.svelte";
-    import type { ReputationProof, TypeNFT } from "$lib/ReputationProof";
+    import type { ReputationProof, OpinionType } from "$lib/ReputationProof";
 
     export let proofs: Map<string, ReputationProof>;
     export let connected: boolean;
-    export let types: Map<string, TypeNFT>;
+    export let types: Map<string, OpinionType>;
 
     let mode: "create" | "update" = "create";
 </script>

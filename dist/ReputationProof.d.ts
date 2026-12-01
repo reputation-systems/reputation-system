@@ -18,17 +18,25 @@ export interface ApiBox {
     index: number;
     transactionId: string;
 }
-export interface TypeNFT {
-    tokenId: string;
-    boxId: string;
-    typeName: string;
+/**
+ * An opinion type. Its id is the digest of its formal: it is the R4 of the boxes of the type.
+ * The tags and the prose give context to a person. They are not a part of the id.
+ */
+export interface OpinionType {
+    /** The 32 bytes of the digest of the formal, in base 16 (R4). */
+    id: string;
+    name: string;
+    /** The line `about` of the formal. */
     description: string;
-    schemaURI: string;
+    tags: string[];
+    prose: string;
+    formal: string;
+    /** The object of an opinion of this type is the id of another proof token. */
     isRepProof: boolean;
 }
 export interface ReputationProof {
     token_id: string;
-    types: TypeNFT[];
+    types: OpinionType[];
     total_amount: number;
     owner_ergotree: string;
     owner_serialized: string;
@@ -41,12 +49,17 @@ export interface ReputationProof {
 export interface RPBox {
     box: Box<Amount>;
     box_id: string;
-    type: TypeNFT;
+    type: OpinionType;
     token_id: string;
     token_amount: number;
     object_pointer: string;
     is_locked: boolean;
     polarization: boolean;
+    /** Mode of R9: `inline` (R9 is the content) or `id` (R9 is the digest of the content). */
+    content_mode: "inline" | "id";
+    /** In mode `id`, the digest of the content in base 16 (R9). Null in mode `inline`. */
+    content_digest: string | null;
+    /** The content. In mode `id` it is null until `resolveContent` gets it. */
     content: object | string | null;
 }
 export declare function token_rendered(proof: ReputationProof): string;

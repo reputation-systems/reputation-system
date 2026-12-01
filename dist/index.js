@@ -5,11 +5,15 @@ export { update_opinion, update_opinion_chained } from './update_opinion.js';
 export { remove_opinion, remove_opinion_chained } from './remove_opinion.js';
 export { sacrifice_assets, sacrifice_assets_chained } from './sacrifice_assets.js';
 export { update_boxes, update_boxes_chained } from './update_boxes.js';
-export { fetchTypeNfts, searchBoxes, getTimestampFromBlockId } from './fetch.js';
+export { searchBoxes, getTimestampFromBlockId, resolveProofContents, resolveBoxContent } from './fetch.js';
 export { fetchAllUserProfiles, fetchAllProfiles, convertToRPBox, fetchProfileById, } from './profileFetch.js';
 export { calculate_reputation, total_burned_string, total_burned, } from './utils.js';
 // --- Svelte components ---
+export { registerType, types as opinion_types } from './store.js';
 export { default as Profile } from './components/views/Profile.svelte';
 // --- Contracts ---
 export { default as reputation_proof_contract } from './contracts/reputation_proof.es.js';
-export { default as digital_public_good } from './contracts/digital_public_good.es.js';
+export { default as reputation_proof_descriptor_text } from './descriptors/ergo-reputation-proof.descriptor.js';
+// --- Descriptors and opinion types ---
+export { parseDescriptor, serializeDescriptor, formalDigest, formalValue, opinionTypeFromDescriptor, typeRegistry, unknownType, BUILTIN_TYPES, REPUTATION_PROFILE_TYPE_ID, PROOF_BY_TOKEN_TYPE_ID, PLAIN_TEXT_TYPE_ID, reputation_proof_descriptor, protocol_ergo_tree } from './descriptors.js';
+export { MAX_INLINE_CONTENT_BYTES, encodeContent, resolveContent, parseR6, r6Hex, digestOf } from './registers.js';

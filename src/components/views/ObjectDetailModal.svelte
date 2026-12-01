@@ -145,7 +145,7 @@
                       </h3>
                       <p class="card-source-id">
                         Types: {parentProof.types
-                          .map((t) => t.typeName)
+                          .map((t) => t.name)
                           .join(", ")}
                       </p>
                     </div>
@@ -214,7 +214,7 @@
                       </h3>
                       <p class="card-source-id">
                         Types: {parentProof.types
-                          .map((t) => t.typeName)
+                          .map((t) => t.name)
                           .join(", ")}
                       </p>
                     </div>

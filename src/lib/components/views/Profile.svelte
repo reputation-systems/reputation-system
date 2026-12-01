@@ -4,7 +4,8 @@
     import { update_opinion } from "$lib/update_opinion";
     import { remove_opinion } from "$lib/remove_opinion";
     import { sacrifice_assets } from "$lib/sacrifice_assets";
-    import { PROFILE_TOTAL_SUPPLY, PROFILE_TYPE_NFT_ID } from "$lib/envs";
+    import { PROFILE_TOTAL_SUPPLY } from "$lib/envs";
+    import { REPUTATION_PROFILE_TYPE_ID } from "$lib/descriptors";
     import type { ReputationProof, RPBox } from "$lib/ReputationProof";
     import { searchBoxes } from "$lib/fetch";
     import { types } from "$lib/store";
@@ -20,7 +21,7 @@
     export let userProfiles: ReputationProof[] = [];
     export let connected: boolean;
     export let explorer_uri: string = "https://api.ergoplatform.com";
-    export let profile_type_nft_id: string = PROFILE_TYPE_NFT_ID;
+    export let profile_type_id: string = REPUTATION_PROFILE_TYPE_ID;
 
     // --- Existing Customization Props ---
     export let title = "Reputation Profile";
@@ -425,8 +426,8 @@
     $: if (reputationProof) {
         const types = new Set<string>();
         reputationProof.current_boxes.forEach((box) => {
-            if (box.type && box.type.typeName) {
-                types.add(box.type.typeName);
+            if (box.type && box.type.name) {
+                types.add(box.type.name);
             } else {
                 types.add("Unknown");
             }
@@ -445,7 +446,7 @@
 
     $: filteredBoxes =
         reputationProof?.current_boxes.filter((box) => {
-            const typeName = box.type?.typeName || "Unknown";
+            const typeName = box.type?.name || "Unknown";
             const matchesType =
                 selectedType === ALL_TYPES ||
                 (selectedType === OTHERS_TYPE &&
@@ -477,7 +478,7 @@
             const txId = await create_profile(
                 explorer_uri,
                 PROFILE_TOTAL_SUPPLY,
-                profile_type_nft_id,
+                profile_type_id,
                 "Anonymous",
             );
             if (txId) {
@@ -850,7 +851,7 @@
                                 {#if reputationProof?.types && reputationProof.types.length > 0}
                                     {#each reputationProof.types as type}
                                         <span class="profile-type-badge"
-                                            >{type.typeName}</span
+                                            >{type.name}</span
                                         >
                                     {/each}
                                 {:else}
@@ -903,7 +904,7 @@
                                                 {#if profile.types && profile.types.length > 0}
                                                     {#each profile.types as type}
                                                         <span class="item-type"
-                                                            >{type.typeName}</span
+                                                            >{type.name}</span
                                                         >
                                                     {/each}
                                                 {:else}
@@ -1294,7 +1295,7 @@
                                 >
                                     <div class="box-header">
                                         <span class="box-type"
-                                            >{box.type?.typeName ||
+                                            >{box.type?.name ||
                                                 "Unknown"}</span
                                         >
                                         <span class="polarization-icon">
@@ -1571,7 +1572,7 @@
                             >
                                 <div class="box-header">
                                     <span class="box-type"
-                                        >{box.type?.typeName || "Unknown"}</span
+                                        >{box.type?.name || "Unknown"}</span
                                     >
                                     <span class="polarization-icon">
                                         {#if box.polarization}

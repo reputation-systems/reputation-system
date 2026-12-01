@@ -144,7 +144,7 @@
                     </h1>
                     <p class="proof-subtitle">
                         Types: {activeProof.types
-                            .map((t) => t.typeName)
+                            .map((t) => t.name)
                             .join(", ")}
                     </p>
                 </div>
@@ -167,10 +167,9 @@
                     <strong>Total Amount:</strong><span
                         >{activeProof.total_amount}</span
                     >
-                    <strong>Schema:</strong><span class="breakable"
+                    <strong>Type ids (R4):</strong><span class="breakable"
                         >{activeProof.types
-                            .map((t) => t.schemaURI)
-                            .filter((s) => s)
+                            .map((t) => t.id)
                             .join(" | ")}</span
                     >
                 </div>
@@ -231,7 +230,7 @@
                                                     {box.object_pointer}
                                                 </h3>
                                                 <p class="card-source-id">
-                                                    Type: {box.type.typeName}
+                                                    Type: {box.type.name}
                                                 </p>
                                             </div>
                                             <span
@@ -312,7 +311,7 @@
                                                     {box.object_pointer}
                                                 </h3>
                                                 <p class="card-source-id">
-                                                    Type: {box.type.typeName}
+                                                    Type: {box.type.name}
                                                 </p>
                                             </div>
                                             <span
@@ -409,7 +408,7 @@
                                                 </h3>
                                                 <p class="card-source-id">
                                                     Types: {ref.parentProof.types
-                                                        .map((t) => t.typeName)
+                                                        .map((t) => t.name)
                                                         .join(", ")}
                                                 </p>
                                             </div>
@@ -495,7 +494,7 @@
                                                 </h3>
                                                 <p class="card-source-id">
                                                     Types: {ref.parentProof.types
-                                                        .map((t) => t.typeName)
+                                                        .map((t) => t.name)
                                                         .join(", ")}
                                                 </p>
                                             </div>

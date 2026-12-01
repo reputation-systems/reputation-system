@@ -26,15 +26,6 @@ async function _build_sacrifice_assets(explorerUri, target_box, sacrificed_erg =
         throw new Error("Could not get the creator's address from the wallet.");
     }
     const creatorP2PKAddress = ErgoAddress.fromBase58(creatorAddressString);
-    // Fetch the Type NFT box to be used in dataInputs
-    const dataInputs = [];
-    const response = await fetch(`${explorerUri}/api/v1/boxes/byTokenId/${target_box.type.tokenId}`);
-    if (response.ok) {
-        const box = (await response.json()).items[0];
-        if (box)
-            dataInputs.push(box);
-    }
-    console.log("Data Inputs (Type NFT):", dataInputs);
     // Inputs for the transaction
     const utxos = await ergo.get_utxos();
     const inputs = [target_box.box, ...utxos];
@@ -69,7 +60,6 @@ async function _build_sacrifice_assets(explorerUri, target_box, sacrificed_erg =
         .to(outputs)
         .sendChangeTo(creatorP2PKAddress)
         .payFee(RECOMMENDED_MIN_FEE_VALUE)
-        .withDataFrom(dataInputs)
         .build();
     return builder;
 }

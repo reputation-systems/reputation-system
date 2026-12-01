@@ -1,17 +1,17 @@
-import { OutputBuilder, SAFE_MIN_BOX_VALUE, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress, SColl, SByte, SBool } from '@fleet-sdk/core';
+import { OutputBuilder, SAFE_MIN_BOX_VALUE, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs.js';
 import { hexToBytes } from './utils.js';
-import { stringToBytes } from '@scure/base';
+import { buildRegisters, encodeContent } from './registers.js';
 import { NautilusSigner } from './signer.js';
 /**
  * Internal function that builds the create_profile transaction.
  * Returns the built TransactionBuilder for chaining or execution.
  * Reads wallet address / UTXOs / height through the supplied `signer`.
  */
-async function _build_create_profile(signer, total_supply, type_nft_id, content = null, sacrified_erg = 0n, sacrified_tokens = []) {
+async function _build_create_profile(signer, total_supply, type_id, content = null, sacrified_erg = 0n, sacrified_tokens = [], options = {}) {
     console.log("Creating profile with parameters:", {
         total_supply,
-        type_nft_id,
+        type_id,
         content,
         sacrified_erg,
         sacrified_tokens
@@ -45,23 +45,23 @@ async function _build_create_profile(signer, total_supply, type_nft_id, content 
     if (!propositionBytes) {
         throw new Error(`Could not get proposition bytes from address ${creatorAddressString}.`);
     }
-    // Prepare content for R9
-    const raw_content = typeof content === "object" ? JSON.stringify(content) : content ?? "";
-    // Set registers:
-    // R4 = type_nft_id (the category/type)
-    // R5 = firstInputBoxId (points to itself, making it a SELF box)
-    // R6 = false (locked = false, unlocked)
+    // R9: the content of the profile, or its digest in mode id.
+    const encoded = await encodeContent(content, options);
+    // Registers:
+    // R4 = type_id (digest of the formal of the type; use REPUTATION_PROFILE_TYPE_ID for a profile)
+    // R5 = firstInputBoxId, the id of the proof token: this makes the box a reserve box
+    // R6 = (false, id): not locked, and the mode of R9
     // R7 = creator's proposition bytes
-    // R8 = true (polarization = true, positive)
-    // R9 = content
-    const new_registers = {
-        R4: SColl(SByte, hexToBytes(type_nft_id) ?? "").toHex(),
-        R5: SColl(SByte, hexToBytes(firstInputBoxId) ?? "").toHex(),
-        R6: SBool(false).toHex(),
-        R7: SColl(SByte, propositionBytes).toHex(),
-        R8: SBool(true).toHex(),
-        R9: SColl(SByte, stringToBytes("utf8", raw_content)).toHex(),
-    };
+    // R8 = true (positive)
+    // R9 = content, or its digest
+    const new_registers = buildRegisters({
+        type_id,
+        object: hexToBytes(firstInputBoxId) ?? new Uint8Array(),
+        locked: false,
+        owner: propositionBytes,
+        positive: true,
+        content: encoded,
+    });
     profile_box_output.setAdditionalRegisters(new_registers);
     const outputs = [profile_box_output];
     console.log("Inputs:", inputs);
@@ -81,15 +81,17 @@ async function _build_create_profile(signer, total_supply, type_nft_id, content 
  *
  * @param explorerUri The URI of the Ergo explorer to fetch box data.
  * @param total_supply The total amount of reputation tokens to mint.
- * @param type_nft_id The Type NFT ID that defines the category/type for this profile.
+ * @param type_id The id of the type of the reserve box: the digest of its formal (use `REPUTATION_PROFILE_TYPE_ID`).
  * @param content Optional content for the profile (text, JSON object, or null).
  * @param sacrified_erg Optional extra ERG to add to the profile box (sacrificed).
  * @param sacrified_tokens Optional extra tokens to add to the profile box (sacrificed).
+ * @param signer The signer of the transaction.
+ * @param options How the content goes in the box: `content_mode` and `content_store`.
  * @returns The transaction ID if successful, otherwise null.
  */
-export async function create_profile(explorerUri, total_supply, type_nft_id, content = null, sacrified_erg = 0n, sacrified_tokens = [], signer = new NautilusSigner()) {
+export async function create_profile(explorerUri, total_supply, type_id, content = null, sacrified_erg = 0n, sacrified_tokens = [], signer = new NautilusSigner(), options = {}) {
     try {
-        const builder = await _build_create_profile(signer, total_supply, type_nft_id, content, sacrified_erg, sacrified_tokens);
+        const builder = await _build_create_profile(signer, total_supply, type_id, content, sacrified_erg, sacrified_tokens, options);
         const result = await signer.finalize(builder);
         if (result.kind === 'submitted') {
             console.log("Transaction ID -> ", result.txId);
@@ -109,8 +111,8 @@ export async function create_profile(explorerUri, total_supply, type_nft_id, con
  * Takes an explicit {@link Signer} and returns the full {@link SignerResult}.
  * Throws on failure instead of using a browser `alert`.
  */
-export async function create_profile_with_signer(signer, explorerUri, total_supply, type_nft_id, content = null, sacrified_erg = 0n, sacrified_tokens = []) {
-    const builder = await _build_create_profile(signer, total_supply, type_nft_id, content, sacrified_erg, sacrified_tokens);
+export async function create_profile_with_signer(signer, explorerUri, total_supply, type_id, content = null, sacrified_erg = 0n, sacrified_tokens = [], options = {}) {
+    const builder = await _build_create_profile(signer, total_supply, type_id, content, sacrified_erg, sacrified_tokens, options);
     return signer.finalize(builder);
 }
 /**
@@ -118,12 +120,12 @@ export async function create_profile_with_signer(signer, explorerUri, total_supp
  * Use this when you need to chain multiple transactions together.
  *
  * @param total_supply The total amount of reputation tokens to mint.
- * @param type_nft_id The Type NFT ID that defines the category/type for this profile.
+ * @param type_id The id of the type of the reserve box: the digest of its formal (use `REPUTATION_PROFILE_TYPE_ID`).
  * @param content Optional content for the profile (text, JSON object, or null).
  * @param sacrified_erg Optional extra ERG to add to the profile box (sacrificed).
  * @param sacrified_tokens Optional extra tokens to add to the profile box (sacrificed).
  * @returns The TransactionBuilder after .build() for chaining.
  */
-export async function create_profile_chained(total_supply, type_nft_id, content = null, sacrified_erg = 0n, sacrified_tokens = [], signer = new NautilusSigner()) {
-    return _build_create_profile(signer, total_supply, type_nft_id, content, sacrified_erg, sacrified_tokens);
+export async function create_profile_chained(total_supply, type_id, content = null, sacrified_erg = 0n, sacrified_tokens = [], signer = new NautilusSigner(), options = {}) {
+    return _build_create_profile(signer, total_supply, type_id, content, sacrified_erg, sacrified_tokens, options);
 }

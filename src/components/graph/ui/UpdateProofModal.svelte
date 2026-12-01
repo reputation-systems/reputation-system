@@ -54,7 +54,7 @@
             const txId = await create_opinion(
                 $explorer_uri,
                 token_amount,
-                proof.types[0].tokenId,
+                proof.types[0].id,
                 object_to_assign,
                 !negative, // Convert checkbox state to 'polarization' parameter
                 data,
@@ -76,7 +76,7 @@
     <div on:click|stopPropagation class="modal-content">
         <h2 class="modal-title">Create New Pointer</h2>
         <p class="modal-subtitle">
-            From Proof: {proof.types.map((t) => t.typeName).join(", ")} ({proof.token_id.slice(
+            From Proof: {proof.types.map((t) => t.name).join(", ")} ({proof.token_id.slice(
                 0,
                 15,
             )}...)

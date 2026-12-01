@@ -2,9 +2,9 @@
     import { createEventDispatcher } from "svelte";
     import { updateReputationProofList } from "$lib/fetch";
     import { explorer_uri } from "$lib/store";
-    import { type ReputationProof, type TypeNFT } from "$lib/ReputationProof";
+    import { type ReputationProof, type OpinionType } from "$lib/ReputationProof";
 
-    export let types: Map<string, TypeNFT>;
+    export let types: Map<string, OpinionType>;
     export let connected: boolean;
 
     const dispatch = createEventDispatcher();
@@ -79,13 +79,13 @@
 
                 const filteredResults = new Map<string, ReputationProof>();
                 for (const [key, proof] of proofsFromApi.entries()) {
-                    if (proof.types.some((t) => t.tokenId === selectedTypeId)) {
+                    if (proof.types.some((t) => t.id === selectedTypeId)) {
                         filteredResults.set(key, proof);
                     }
 
                     if (
                         proof.current_boxes.some(
-                            (box) => box.type.tokenId === selectedTypeId,
+                            (box) => box.type.id === selectedTypeId,
                         )
                     ) {
                         filteredResults.set(key, proof);
@@ -125,7 +125,7 @@
 
     // Helper for dynamic messages
     $: currentQuery =
-        searchMode === "text" ? textInput : types.get(selectedTypeId)?.typeName;
+        searchMode === "text" ? textInput : types.get(selectedTypeId)?.name;
 </script>
 
 <div class="search-container">
@@ -164,9 +164,9 @@
                         <option value="" disabled>
                             -- Select a proof type --
                         </option>
-                        {#each Array.from(types.values()) as type (type.tokenId)}
-                            <option value={type.tokenId}>
-                                {type.typeName}
+                        {#each Array.from(types.values()) as type (type.id)}
+                            <option value={type.id}>
+                                {type.name}
                             </option>
                         {/each}
                     </select>
@@ -201,7 +201,7 @@
                                     {#if result.types && result.types.length > 0}
                                         {#each result.types as type}
                                             <span class="result-type"
-                                                >{type.typeName}</span
+                                                >{type.name}</span
                                             >
                                         {/each}
                                     {:else}
@@ -290,7 +290,7 @@
                                                                 : "No"}</td
                                                         >
                                                         <td
-                                                            >{b.type.typeName ??
+                                                            >{b.type.name ??
                                                                 "N/A"}</td
                                                         >
                                                         <td

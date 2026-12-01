@@ -47,16 +47,6 @@ async function _build_sacrifice_assets(
     }
     const creatorP2PKAddress = ErgoAddress.fromBase58(creatorAddressString);
 
-    // Fetch the Type NFT box to be used in dataInputs
-    const dataInputs: any[] = [];
-    const response = await fetch(`${explorerUri}/api/v1/boxes/byTokenId/${target_box.type.tokenId}`);
-    if (response.ok) {
-        const box = (await response.json()).items[0];
-        if (box) dataInputs.push(box);
-    }
-
-    console.log("Data Inputs (Type NFT):", dataInputs);
-
     // Inputs for the transaction
     const utxos = await ergo.get_utxos();
     const inputs: Box<Amount>[] = [target_box.box, ...utxos];
@@ -101,7 +91,6 @@ async function _build_sacrifice_assets(
         .to(outputs)
         .sendChangeTo(creatorP2PKAddress)
         .payFee(RECOMMENDED_MIN_FEE_VALUE)
-        .withDataFrom(dataInputs)
         .build();
 
     return builder;

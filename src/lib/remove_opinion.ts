@@ -45,22 +45,6 @@ async function _build_remove_opinion(
     }
     const creatorP2PKAddress = ErgoAddress.fromBase58(creatorAddressString);
 
-    // Fetch the Type NFT boxes to be used in dataInputs
-    const typeTokenIds = new Set<string>();
-    typeTokenIds.add(opinion_box.type.tokenId);
-    typeTokenIds.add(main_box.type.tokenId);
-
-    const dataInputs: any[] = [];
-    for (const tokenId of typeTokenIds) {
-        const response = await fetch(`${explorerUri}/api/v1/boxes/byTokenId/${tokenId}`);
-        if (response.ok) {
-            const box = (await response.json()).items[0];
-            if (box) dataInputs.push(box);
-        }
-    }
-
-    console.log("Data Inputs (Type NFTs):", dataInputs);
-
     // Inputs for the transaction
     const utxos = await ergo.get_utxos();
     const inputs: Box<Amount>[] = [opinion_box.box, main_box.box, ...utxos];
@@ -105,7 +89,6 @@ async function _build_remove_opinion(
         .to(outputs)
         .sendChangeTo(creatorP2PKAddress)
         .payFee(RECOMMENDED_MIN_FEE_VALUE)
-        .withDataFrom(dataInputs)
         .build();
 
     return builder;

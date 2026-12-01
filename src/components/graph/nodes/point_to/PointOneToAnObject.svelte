@@ -61,7 +61,7 @@
       const txId = await create_opinion(
         $explorer_uri,
         token_amount,
-        source_proof.types[0].tokenId, // Pass the Type NFT ID from the source proof.
+        source_proof.types[0].id, // Pass the type id from the source proof.
         object_to_assign,
         !negative, // Convert the "negative" checkbox state to the "polarization" parameter.
         data,
@@ -86,7 +86,7 @@
 >
   <div on:click|stopPropagation>
     <h2 class="modal-title" id="generateReputationLabel">
-      Point from {source_proof.type.typeName}
+      Point from {source_proof.type.name}
     </h2>
     <p class="modal-subtitle">To: {object_to_assign.substring(0, 30)}...</p>
     <hr />

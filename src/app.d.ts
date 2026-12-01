@@ -9,14 +9,4 @@ declare global {
 	}
 }
 
-declare module '*.es' {
-	const content: string;
-	export default content;
-}
-
-declare module '*.descriptor' {
-	const content: string;
-	export default content;
-}
-
 export {};

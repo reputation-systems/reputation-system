@@ -11,6 +11,8 @@ export { calculate_reputation, total_burned_string, total_burned, } from './util
 // --- Svelte components ---
 export { registerType, types as opinion_types } from './store.js';
 export { default as Profile } from './components/views/Profile.svelte';
+// --- Contract (derived from the script of the protocol descriptor) ---
+export { ergo_tree, ergo_tree_hash, ergo_tree_address } from './envs.js';
 // --- Contracts ---
 export { default as reputation_proof_contract } from './contracts/reputation_proof.es.js';
 export { default as reputation_proof_descriptor_text } from './descriptors/ergo-reputation-proof.descriptor.js';

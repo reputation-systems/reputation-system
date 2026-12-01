@@ -14,6 +14,7 @@ export type { OutputConfig } from './update_boxes.js';
 export type { ProfileTheme } from './components/types.js';
 export { registerType, types as opinion_types } from './store.js';
 export { default as Profile } from './components/views/Profile.svelte';
+export { ergo_tree, ergo_tree_hash, ergo_tree_address } from './envs.js';
 export const reputation_proof_contract: string;
 export const reputation_proof_descriptor_text: string;
 export { parseDescriptor, serializeDescriptor, formalDigest, formalValue, opinionTypeFromDescriptor, typeRegistry, unknownType, BUILTIN_TYPES, REPUTATION_PROFILE_TYPE_ID, PROOF_BY_TOKEN_TYPE_ID, PLAIN_TEXT_TYPE_ID, reputation_proof_descriptor, protocol_ergo_tree } from './descriptors.js';

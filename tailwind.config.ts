@@ -1,6 +1,13 @@
 import { fontFamily } from "tailwindcss/defaultTheme";
 import type { Config } from "tailwindcss";
 
+// Semantic status colour: DEFAULT (fill/icon), text (AA on card), bg (tint).
+const status = (n: string) => ({
+	DEFAULT: `hsl(var(--${n}) / <alpha-value>)`,
+	text: `hsl(var(--${n}-text) / <alpha-value>)`,
+	bg: `hsl(var(--${n}-bg))`
+});
+
 const config: Config = {
 	darkMode: ["class"],
 	content: [
@@ -51,12 +58,31 @@ const config: Config = {
 				card: {
 					DEFAULT: "hsl(var(--card) / <alpha-value>)",
 					foreground: "hsl(var(--card-foreground) / <alpha-value>)"
-				}
+				},
+				"amber-text": "var(--amber-text)",
+				"surface-1": "hsl(var(--surface-1) / <alpha-value>)",
+				"surface-2": "hsl(var(--surface-2) / <alpha-value>)",
+				"surface-3": "hsl(var(--surface-3) / <alpha-value>)",
+				positive: status("positive"),
+				negative: status("negative"),
+				locked: status("locked"),
+				unlocked: status("unlocked"),
+				pointer: status("pointer"),
+				info: status("info"),
+				warning: status("warning")
 			},
 			borderRadius: {
+				xl: "var(--radius-lg)",
 				lg: "var(--radius)",
 				md: "calc(var(--radius) - 2px)",
-				sm: "calc(var(--radius) - 4px)"
+				sm: "var(--radius-sm)"
+			},
+			boxShadow: {
+				card: "var(--shadow-card)",
+				pop: "var(--shadow-pop)"
+			},
+			fontSize: {
+				micro: ["0.6875rem", { lineHeight: "1rem" }]
 			},
 			fontFamily: {
 				sans: ["Inter", ...fontFamily.sans]

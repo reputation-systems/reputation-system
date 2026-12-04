@@ -40,9 +40,54 @@
 
     --border: 0 0% 88%;
     --input: 0 0% 88%;
-    --ring: 43 96% 56%;
+    --ring: 36 90% 38%;             /* >= 3:1 against #fafafa */
 
-    --radius: 0.5rem;
+    /* Radii */
+    --radius-sm: 6px;
+    --radius: 10px;                 /* cards, inputs */
+    --radius-lg: 14px;              /* modals */
+    --radius-full: 9999px;
+
+    /* Surfaces: higher level = more elevated. */
+    --surface-1: var(--card);
+    --surface-2: var(--muted);      /* nested blocks */
+    --surface-3: var(--popover);
+
+    /* Shadows: one card shadow for the whole app. */
+    --shadow-card: 0 1px 2px hsl(0 0% 0% / 0.06), 0 1px 3px hsl(0 0% 0% / 0.08);
+    --shadow-pop: 0 10px 30px hsl(0 0% 0% / 0.25);
+
+    /* Semantic status colours. --x = fill/icon, --x-text = AA text on card
+       and on the tint, --x-bg = 10-14% tint (full colour value with alpha). */
+    --positive: 160 84% 30%;
+    --positive-text: 160 84% 24%;
+    --positive-bg: 160 84% 30% / 0.12;
+    --negative: 0 72% 46%;
+    --negative-text: 0 70% 38%;
+    --negative-bg: 0 72% 46% / 0.1;
+    --locked: 36 90% 38%;
+    --locked-text: 26 90% 37%;
+    --locked-bg: 43 96% 56% / 0.14;
+    --unlocked: 0 0% 40%;
+    --unlocked-text: 0 0% 36%;
+    --unlocked-bg: 0 0% 40% / 0.1;
+    --pointer: 262 60% 46%;
+    --pointer-text: 262 60% 38%;
+    --pointer-bg: 262 60% 46% / 0.12;
+    --info: 199 89% 38%;
+    --info-text: 201 90% 26%;
+    --info-bg: 199 89% 38% / 0.1;
+    --warning: 32 95% 40%;
+    --warning-text: 26 90% 28%;
+    --warning-bg: 38 95% 50% / 0.14;
+
+    /* Graph canvas */
+    --graph-bg: 0 0% 98%;
+    --graph-dot: 0 0% 80%;
+    --node-bg: 0 0% 100%;
+    --node-border: 0 0% 80%;
+    --edge-pos: 160 84% 30%;
+    --edge-neg: 0 72% 46%;
 
     /* Amber used as TEXT. #fbbf24 on white is ~1.6:1, so light mode uses a
        deeper amber (#b45309, ~5:1). Backgrounds keep --primary. */
@@ -81,6 +126,41 @@
     --input: 0 0% 22%;
     --ring: 43 96% 56%;
 
+    --surface-1: var(--card);
+    --surface-2: 0 0% 20%;
+    --surface-3: 0 0% 22%;
+    --shadow-card: none;            /* dark: border only */
+    --shadow-pop: 0 10px 30px hsl(0 0% 0% / 0.5);
+
+    --positive: 152 70% 50%;
+    --positive-text: 152 70% 70%;
+    --positive-bg: 152 70% 50% / 0.14;
+    --negative: 0 84% 62%;
+    --negative-text: 0 90% 78%;
+    --negative-bg: 0 84% 62% / 0.14;
+    --locked: 43 96% 56%;
+    --locked-text: 43 96% 62%;
+    --locked-bg: 43 96% 56% / 0.14;
+    --unlocked: 0 0% 65%;
+    --unlocked-text: 0 0% 72%;
+    --unlocked-bg: 0 0% 65% / 0.14;
+    --pointer: 262 80% 70%;
+    --pointer-text: 262 90% 82%;
+    --pointer-bg: 262 80% 70% / 0.14;
+    --info: 199 90% 60%;
+    --info-text: 199 90% 75%;
+    --info-bg: 199 90% 60% / 0.14;
+    --warning: 38 95% 58%;
+    --warning-text: 40 95% 70%;
+    --warning-bg: 38 95% 58% / 0.14;
+
+    --graph-bg: 0 0% 10%;
+    --graph-dot: 0 0% 24%;
+    --node-bg: 0 0% 16%;
+    --node-border: 0 0% 30%;
+    --edge-pos: 152 70% 50%;
+    --edge-neg: 0 84% 62%;
+
     --amber-text: #fbbf24;
     --rp-accent-text: #fbbf24;
   }
@@ -90,55 +170,113 @@
   * {
     @apply border-border;
   }
+  html {
+    scroll-padding-top: 5rem;
+  }
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-body);
+    font-size: 0.9375rem;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
     font-weight: 700;
-    @apply text-foreground;
     letter-spacing: -0.02em;
+  }
+  /* One global focus ring; components must not set outline:none. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  /* Inputs: 16px on mobile avoids the iOS zoom. */
+  @media (max-width: 639px) {
+    input, select, textarea {
+      font-size: 16px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .card-surface {
+    @apply border bg-card p-4 text-card-foreground sm:p-5;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+  }
+  .section-title {
+    @apply text-xs font-semibold uppercase tracking-wide text-muted-foreground;
+  }
+  .page-title {
+    @apply text-2xl font-semibold sm:text-[1.75rem];
+    line-height: 1.2;
+  }
+  .mono-digest {
+    @apply font-mono text-xs tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .help-text {
+    @apply text-sm text-muted-foreground;
+  }
+  .field-label {
+    @apply text-sm font-medium;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 whitespace-nowrap border px-2 py-0.5 text-[0.6875rem] font-medium leading-tight;
+    border-radius: var(--radius-full);
+  }
+  .nested-block {
+    @apply rounded-md bg-muted p-3;
   }
 }
 
 /*
   =============================================================
-  == Reputation-system specific: Svelte Flow dark-theme fixes ==
+  == Svelte Flow overrides, scoped per theme via graph tokens ==
   =============================================================
-  Preserved from the original app — these keep the on-chain graph
-  (xyflow / Svelte Flow) controls, edge labels and minimap legible
-  on the dark graph canvas. Untouched by the template-shell adoption.
 */
-
-/* Navigation controls (Zoom, Lock, FitView): default SVG icons are black. */
+.svelte-flow {
+  background: hsl(var(--graph-bg));
+}
+.svelte-flow__controls-button {
+  background: hsl(var(--card));
+  border-color: hsl(var(--border));
+}
 .svelte-flow__controls-button svg {
-  fill: #f0f0f0 !important;
+  fill: hsl(var(--foreground)) !important;
 }
-
-/* Edge labels: default text is black. */
 .svelte-flow__edge-text {
-  fill: #e0e0e0;
-  font-weight: bold;
+  fill: hsl(var(--foreground));
+  font-weight: 600;
 }
-
-/* Minimap nodes: paint with the app accent so they're visible. */
+.svelte-flow__minimap {
+  background: hsl(var(--card));
+}
 .svelte-flow__minimap-node {
-  fill: #FBBF24;
+  fill: hsl(var(--primary));
   stroke: none;
 }
-
-/* Svelte Flow attribution link. */
 .svelte-flow__attribution a {
-  color: #888;
-  background: rgba(26, 25, 35, 0.5);
+  color: hsl(var(--muted-foreground));
+  background: hsl(var(--background) / 0.7);
   padding: 2px 4px;
   border-radius: 3px;
 }
-
-/* Default text color inside custom nodes. */
 .svelte-flow__node {
-    color: #f0f0f0;
+  color: hsl(var(--foreground));
+}
+
+.sr-only-focusable:not(:focus):not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

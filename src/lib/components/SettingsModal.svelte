@@ -5,12 +5,10 @@
     import { Label } from "$lib/components/ui/label";
     import {
         web_explorer_uri_tx,
-        web_explorer_uri_token,
         web_explorer_uri_addr,
     } from "$lib/common/store";
     import {
         DEFAULT_EXPLORER_URI_TX,
-        DEFAULT_EXPLORER_URI_TOKEN,
         DEFAULT_EXPLORER_URI_ADDR,
     } from "$lib/common/constants";
     import { Settings, RotateCcw } from "lucide-svelte";
@@ -19,112 +17,73 @@
 
     // Local copies for editing
     let txUri = $web_explorer_uri_tx;
-    let tokenUri = $web_explorer_uri_token;
     let addrUri = $web_explorer_uri_addr;
 
     // Sync with stores when they change
     $: txUri = $web_explorer_uri_tx;
-    $: tokenUri = $web_explorer_uri_token;
     $: addrUri = $web_explorer_uri_addr;
 
+    $: invalid = [txUri, addrUri].some((u) => u && !/^https?:\/\//.test(u));
+
     function saveSettings() {
+        if (invalid) return;
         web_explorer_uri_tx.set(txUri);
-        web_explorer_uri_token.set(tokenUri);
         web_explorer_uri_addr.set(addrUri);
         open = false;
     }
 
     function resetToDefaults() {
         txUri = DEFAULT_EXPLORER_URI_TX;
-        tokenUri = DEFAULT_EXPLORER_URI_TOKEN;
         addrUri = DEFAULT_EXPLORER_URI_ADDR;
     }
 
     function cancel() {
         // Reset to current store values
         txUri = $web_explorer_uri_tx;
-        tokenUri = $web_explorer_uri_token;
         addrUri = $web_explorer_uri_addr;
         open = false;
     }
 </script>
 
+<!-- Explorer links editor. Settings now lives on the Settings page; this
+     modal is kept as a compact form for callers that still mount it. -->
 <Dialog.Root bind:open>
     <Dialog.Content class="sm:max-w-[600px]">
-        <Dialog.Header>
-            <Dialog.Title class="flex items-center gap-2">
-                <Settings class="h-5 w-5" />
-                Web Explorer Configuration
-            </Dialog.Title>
-            <Dialog.Description>
-                Configure the blockchain explorer URLs used to view
-                transactions, tokens, and addresses.
-            </Dialog.Description>
-        </Dialog.Header>
+        <form on:submit|preventDefault={saveSettings} class="grid gap-4">
+            <Dialog.Header>
+                <Dialog.Title class="flex items-center gap-2">
+                    <Settings class="h-5 w-5" aria-hidden="true" />
+                    Explorer links
+                </Dialog.Title>
+                <Dialog.Description>
+                    Web explorer used to open transactions and addresses.
+                </Dialog.Description>
+            </Dialog.Header>
 
-        <div class="space-y-4 py-4">
-            <div class="space-y-2">
-                <Label for="tx-uri">Transaction URL</Label>
-                <Input
-                    id="tx-uri"
-                    type="url"
-                    bind:value={txUri}
-                    placeholder={DEFAULT_EXPLORER_URI_TX}
-                />
-                <p class="text-xs text-muted-foreground">
-                    Example: {DEFAULT_EXPLORER_URI_TX}
-                </p>
+            <div class="space-y-1.5">
+                <Label for="tx-uri" class="field-label">Transaction URL</Label>
+                <Input id="tx-uri" type="url" spellcheck="false" bind:value={txUri} placeholder={DEFAULT_EXPLORER_URI_TX} aria-describedby="tx-help" />
+                <p id="tx-help" class="help-text">Example: {DEFAULT_EXPLORER_URI_TX}</p>
             </div>
 
-            <div class="space-y-2">
-                <Label for="token-uri">Token URL</Label>
-                <Input
-                    id="token-uri"
-                    type="url"
-                    bind:value={tokenUri}
-                    placeholder={DEFAULT_EXPLORER_URI_TOKEN}
-                />
-                <p class="text-xs text-muted-foreground">
-                    Example: {DEFAULT_EXPLORER_URI_TOKEN}
-                </p>
+            <div class="space-y-1.5">
+                <Label for="addr-uri" class="field-label">Address URL</Label>
+                <Input id="addr-uri" type="url" spellcheck="false" bind:value={addrUri} placeholder={DEFAULT_EXPLORER_URI_ADDR} aria-describedby="addr-help" />
+                <p id="addr-help" class="help-text">Example: {DEFAULT_EXPLORER_URI_ADDR}</p>
             </div>
 
-            <div class="space-y-2">
-                <Label for="addr-uri">Address URL</Label>
-                <Input
-                    id="addr-uri"
-                    type="url"
-                    bind:value={addrUri}
-                    placeholder={DEFAULT_EXPLORER_URI_ADDR}
-                />
-                <p class="text-xs text-muted-foreground">
-                    Example: {DEFAULT_EXPLORER_URI_ADDR}
-                </p>
-            </div>
+            {#if invalid}
+                <p role="alert" class="text-sm text-negative-text">URLs must start with http:// or https://.</p>
+            {/if}
 
-            <div class="pt-2">
-                <Button
-                    variant="outline"
-                    size="sm"
-                    on:click={resetToDefaults}
-                    class="w-full"
-                >
-                    <RotateCcw class="h-4 w-4 mr-2" />
-                    Restore Default Values
+            <Dialog.Footer class="gap-2">
+                <Button variant="ghost" on:click={resetToDefaults} class="sm:mr-auto">
+                    <RotateCcw class="mr-2 h-4 w-4" aria-hidden="true" />
+                    Restore defaults
                 </Button>
-            </div>
-        </div>
-
-        <Dialog.Footer class="flex gap-2">
-            <Button variant="outline" on:click={cancel}>Cancel</Button>
-            <Button on:click={saveSettings}>Save Configuration</Button>
-        </Dialog.Footer>
+                <Button variant="outline" on:click={cancel}>Cancel</Button>
+                <Button type="submit" disabled={invalid}>Apply</Button>
+            </Dialog.Footer>
+        </form>
     </Dialog.Content>
 </Dialog.Root>
-
-<style>
-    :global(.settings-modal) {
-        max-height: 90vh;
-        overflow-y: auto;
-    }
-</style>

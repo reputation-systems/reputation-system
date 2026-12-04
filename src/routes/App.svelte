@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
     import { browser } from "$app/environment";
     import { get } from "svelte/store";
 
@@ -7,8 +7,7 @@
     import ReputationApp from "./ReputationApp.svelte";
     import * as Dialog from "$lib/components/ui/dialog/index.js";
     import { Button } from "$lib/components/ui/button/index.js";
-    import SettingsModal from "$lib/components/SettingsModal.svelte";
-
+    
     // Template wallet system (source of truth for the visible connect UI).
     import {
         WalletButton,
@@ -22,31 +21,45 @@
     // reads connection state from HERE, so the wallet bridge below keeps them
     // in sync with the template WalletButton.
     import { connected, address, network } from "$lib/store";
-    import { currentPage, navItems } from "./navigation";
+    import { currentPage, navItems, pageTitles } from "./navigation";
+    import Settings from "lucide-svelte/icons/settings";
+    import Github from "lucide-svelte/icons/github";
+    import Box from "lucide-svelte/icons/box";
 
     // --- Footer state ---
     let current_height: number | null = null;
-    let scrollingTextElement: HTMLElement;
-    const footerMessages = [
-        "This app is a fully decentralized application. It runs locally in your browser.",
-        "Your keys never leave your wallet. You are in full control of your assets.",
-        "Reputation lives on-chain — verifiable, atomic, and powered by the Ergo Blockchain.",
-    ];
-    let activeMessageIndex = 0;
-    function handleAnimationIteration() {
-        activeMessageIndex = (activeMessageIndex + 1) % footerMessages.length;
-    }
 
     // The view navigation lives in the header once the user leaves the intro.
     $: showNav = $connected && $currentPage !== "intro";
 
-    // --- Settings modal ---
-    let showSettingsModal = false;
+    // The gear opens the Settings page (single entry point for explorer links).
+    // Scroll the active nav tab into view when the page changes.
+    let navEl: HTMLElement;
+    $: if (browser && navEl && $currentPage) {
+        tick().then(() =>
+            navEl
+                ?.querySelector<HTMLElement>('[aria-current="page"]')
+                ?.scrollIntoView({ inline: "center", block: "nearest" }),
+        );
+    }
+
+    // Move focus to the page title on navigation (keyboard / screen readers).
+    let firstPage = true;
+    $: if (browser && $currentPage) {
+        if (firstPage) firstPage = false;
+        else
+            tick().then(() => {
+                const t = document.getElementById("page-title");
+                (t ?? document.getElementById("main"))?.focus({ preventScroll: true });
+            });
+    }
 
     // --- KYA (Know Your Assumptions) ---
     let showKyaModal = false;
     let isKyaButtonEnabled = false;
     let kyaContentDiv: HTMLDivElement;
+    const TRUST_RULE =
+        "Anyone can publish any formal. A reader only uses opinions whose formal it knows. Types are kept in this browser only.";
 
     function checkKyaScroll(e: Event) {
         const el = e.target as HTMLDivElement;
@@ -110,16 +123,19 @@
         if (!accepted) handleOpenKyaModal();
         // async work fired-and-forgotten so onMount can return a sync cleanup
         get_current_height().then((h) => (current_height = h));
-        scrollingTextElement?.addEventListener("animationiteration", handleAnimationIteration);
-        return () => {
-            scrollingTextElement?.removeEventListener("animationiteration", handleAnimationIteration);
-        };
     });
 </script>
+
+<svelte:head>
+    <title>{$currentPage === "intro" ? "Sigma Reputation" : `${pageTitles[$currentPage]} - Sigma Reputation`}</title>
+</svelte:head>
+
+<a href="#main" class="skip-link">Skip to content</a>
 
 <header class="navbar-container">
     <div class="navbar-content">
         <button
+            type="button"
             class="logo-container"
             on:click={() => currentPage.set("intro")}
             aria-label="Sigma Reputation home"
@@ -129,15 +145,16 @@
         </button>
 
         {#if showNav}
-            <nav class="main-nav" aria-label="Main">
+            <nav class="main-nav" aria-label="Main" bind:this={navEl}>
                 {#each navItems as item}
                     <button
+                        type="button"
                         class="nav-tab"
                         class:active={$currentPage === item.page}
                         aria-current={$currentPage === item.page ? "page" : undefined}
                         on:click={() => currentPage.set(item.page)}
                     >
-                        <i class="fas {item.icon}" aria-hidden="true"></i>
+                        <svelte:component this={item.icon} class="h-4 w-4" aria-hidden="true" />
                         <span>{item.label}</span>
                         {#if item.beta}
                             <span class="beta-badge" title="In development">beta</span>
@@ -150,74 +167,52 @@
         <div class="flex-1"></div>
 
         <div class="user-section">
-            <!-- Header connect-wallet is hidden: the single connect entry point
-                 is the center button on the intro page (it opens the wallet
-                 extension-selection modal). Once connected, we still surface the
-                 WalletButton here so the account/address/disconnect dropdown
-                 stays reachable from the navbar. -->
+            <!-- The single connect entry point is the button on the intro page.
+                 Once connected, the WalletButton (account, address, disconnect)
+                 stays reachable from here. -->
             {#if $walletConnected}
                 <WalletButton explorerUrl={$web_explorer_uri_addr} />
             {/if}
             <a
-                class="github-link"
+                class="icon-link github-link"
                 href="https://github.com/reputation-systems/reputation-system"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label="View on GitHub"
+                aria-label="View on GitHub (opens in a new tab)"
                 title="View on GitHub"
             >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
-                >
-                    <path
-                        d="M12 .5C5.37.5 0 5.87 0 12.5c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.04-.02-2.04-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.21.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 3-.4c1.02 0 2.05.14 3 .4 2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.87.12 3.17.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.49 5.92.43.37.81 1.1.81 2.22 0 1.6-.01 2.9-.01 3.29 0 .32.22.7.83.58A12.01 12.01 0 0 0 24 12.5C24 5.87 18.63.5 12 .5z"
-                    />
-                </svg>
+                <Github class="h-[1.1rem] w-[1.1rem]" aria-hidden="true" />
             </a>
-            <button
-                class="settings-button"
-                on:click={() => (showSettingsModal = true)}
-                aria-label="Explorer settings"
-                title="Explorer settings"
+            <Button
+                variant="outline"
+                size="icon-sm"
+                on:click={() => currentPage.set("settings")}
+                aria-label="Settings"
+                title="Settings"
             >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                >
-                    <path
-                        d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
-                    />
-                    <circle cx="12" cy="12" r="3" />
-                </svg>
-            </button>
-            <div class="theme-toggle">
-                <Theme />
-            </div>
+                <Settings class="h-[1.1rem] w-[1.1rem]" aria-hidden="true" />
+            </Button>
+            <Theme />
         </div>
     </div>
 </header>
 
 <Dialog.Root bind:open={showKyaModal}>
-    <Dialog.Content class="w-[700px] max-w-[85vw] sm:max-w-[70vw]">
+    <Dialog.Content class="w-[calc(100vw-2rem)] sm:max-w-2xl">
         <Dialog.Header>
-            <Dialog.Title>Know Your Assumptions - Sigma Reputation</Dialog.Title>
+            <Dialog.Title>Know your assumptions</Dialog.Title>
+            <Dialog.Description>
+                Read this before you use Sigma Reputation. Scroll to the end to accept.
+            </Dialog.Description>
         </Dialog.Header>
+        <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
         <div
             bind:this={kyaContentDiv}
             on:scroll={checkKyaScroll}
-            class="max-h-[50vh] overflow-y-auto pr-4 text-sm"
+            class="max-h-[50dvh] overflow-y-auto rounded-md border p-3 pr-4 text-base sm:text-sm"
+            tabindex="0"
+            role="region"
+            aria-label="Assumptions and risks"
         >
             <p class="mb-3">
                 This application operates locally in your browser, does not rely
@@ -225,144 +220,142 @@
                 blockchain through your wallet to read and build reputation proofs.
             </p>
 
-            <h3 class="font-bold text-md mt-4 mb-2">Fundamental Assumptions</h3>
-            <ul class="list-disc ml-6 space-y-2">
+            <h3 class="mb-2 mt-4 text-base font-bold">Fundamental assumptions</h3>
+            <ul class="ml-5 list-disc space-y-2">
                 <li>
-                    <strong>Wallet Compatibility:</strong> It is assumed that you
+                    <strong>Wallet compatibility:</strong> It is assumed that you
                     have a Nautilus-compatible wallet installed, configured, and
                     unlocked. The application depends on your wallet to sign and
                     submit reputation transactions.
                 </li>
                 <li>
-                    <strong>Direct Blockchain Interaction:</strong> This tool runs
+                    <strong>Direct blockchain interaction:</strong> This tool runs
                     entirely on your machine. All reputation operations are
                     transactions you must sign and that are sent directly to the
                     Ergo network. There are no intermediary servers.
                 </li>
                 <li>
-                    <strong>User Responsibility:</strong> You are responsible for
+                    <strong>Types and descriptors:</strong> The type of a proof is
+                    the blake2b-256 digest of the formal of a descriptor. Types need
+                    no deployment and no token. {TRUST_RULE}
+                </li>
+                <li>
+                    <strong>User responsibility:</strong> You are responsible for
                     the information you input and the assets you sacrifice to back
                     a reputation claim. Transactions on the blockchain are irreversible.
                 </li>
                 <li>
-                    <strong>Network Fees:</strong> It is assumed that you have
+                    <strong>Network fees:</strong> It is assumed that you have
                     enough ERG to cover network fees and the minimum value needed
                     to create reputation boxes. Without this, transactions will fail.
                 </li>
             </ul>
 
-            <h3 class="font-bold text-md mt-4 mb-2">Risks and Disclaimers</h3>
-            <ul class="list-disc ml-6 space-y-2">
+            <h3 class="mb-2 mt-4 text-base font-bold">Risks and disclaimers</h3>
+            <ul class="ml-5 list-disc space-y-2">
                 <li>
-                    <strong>"As-Is" Software:</strong> This tool is provided "as
+                    <strong>"As-is" software:</strong> This tool is provided "as
                     is", without warranties of any kind. Use it at your own risk.
                 </li>
                 <li>
-                    <strong>Irreversible Transactions:</strong> Once you sign and
+                    <strong>Irreversible transactions:</strong> Once you sign and
                     submit a reputation proof or asset sacrifice, it cannot be
-                    undone. Double-check all parameters before confirming.
+                    undone. A locked opinion is permanent: the owner cannot unlock
+                    it, change its mode or flip its polarity. Double-check all
+                    parameters before confirming.
                 </li>
                 <li>
-                    <strong>Wallet Security:</strong> You are solely responsible
+                    <strong>Wallet security:</strong> You are solely responsible
                     for the security of your wallet, private keys, and assets.
                     This application never has access to your keys.
                 </li>
                 <li>
-                    <strong>No Central Authority:</strong> As a decentralized tool,
+                    <strong>No central authority:</strong> As a decentralized tool,
                     there is no central entity to appeal to for lost funds or failed
                     transactions. You interact directly with a permissionless chain.
                 </li>
             </ul>
-            <p class="italic mt-6">
+            <p class="mt-6 italic">
                 Do you understand and accept these assumptions and the associated
                 risks of using this tool?
             </p>
         </div>
-        <Dialog.Footer class="mt-4">
+        <Dialog.Footer class="mt-2 items-center gap-2">
+            {#if !isKyaButtonEnabled}
+                <p class="help-text sm:mr-auto">Scroll to the end of the text to enable the button.</p>
+            {/if}
             <Button
                 on:click={handleCloseKyaModal}
                 disabled={!isKyaButtonEnabled}
                 class="w-full sm:w-auto"
             >
-                I Understand and Accept
+                I understand and accept
             </Button>
         </Dialog.Footer>
     </Dialog.Content>
 </Dialog.Root>
 
-<!-- Reputation app body (intro + graph/create/search/types/settings/profile) -->
-<ReputationApp />
+<!-- Reputation app body. The wrapper is the skip-link target and keeps the
+     content clear of the fixed footer. -->
+<div id="main" tabindex="-1" class="main-area">
+    <ReputationApp />
+</div>
 
 <footer class="page-footer">
-    <div class="footer-left">
-        <span
-            class="cursor-pointer hover:underline"
-            on:click={handleOpenKyaModal}
-            on:keydown={(e) => e.key === "Enter" && handleOpenKyaModal()}
-            role="button"
-            tabindex="0"
-        >
-            KYA
-        </span>
-    </div>
+    <button type="button" class="kya-link" on:click={handleOpenKyaModal}>
+        KYA
+    </button>
 
-    <div class="footer-center">
-        <div bind:this={scrollingTextElement} class="scrolling-text-wrapper">
-            {footerMessages[activeMessageIndex]}
-        </div>
-    </div>
+    <p class="footer-text">
+        Runs locally in your browser. Your keys never leave your wallet.
+    </p>
 
-    <div class="footer-right">
-        <svg
-            width="14"
-            height="14"
-            viewBox="0 0 12 12"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            ><path
-                d="M0.502 2.999L6 0L11.495 3.03L6.0025 5.96L0.502 2.999V2.999ZM6.5 6.8365V12L11.5 9.319V4.156L6.5 6.8365V6.8365ZM5.5 6.8365L0.5 4.131V9.319L5.5 12V6.8365Z"
-                fill="currentColor"
-            ></path></svg
-        >
-        {#if current_height}
-            <span>{current_height}</span>
-        {/if}
+    <div class="footer-right" title="Current block height">
+        <Box class="h-3.5 w-3.5" aria-hidden="true" />
+        <span class="hidden sm:inline">Block height</span>
+        <span class="tabular-nums">{current_height ?? "…"}</span>
     </div>
 </footer>
 
 <!-- Wallet Address Change Handler -->
 <WalletAddressChangeHandler />
 
-<!-- Settings Modal -->
-<SettingsModal bind:open={showSettingsModal} />
-
 <style lang="postcss">
     :global(body) {
         background-color: hsl(var(--background));
     }
 
+    .skip-link {
+        @apply absolute left-2 top-2 z-[100] -translate-y-20 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground;
+    }
+    .skip-link:focus {
+        @apply translate-y-0;
+    }
+
+    .main-area {
+        padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+    }
+    .main-area:focus {
+        outline: none;
+    }
+
     .navbar-container {
         @apply sticky top-0 z-50 w-full border-b backdrop-blur-lg;
-        background-color: hsl(var(--background) / 0.8);
+        background-color: hsl(var(--background) / 0.85);
         border-bottom-color: hsl(var(--border));
     }
 
     .navbar-content {
-        @apply container flex min-h-16 flex-wrap items-center gap-x-4 px-4 sm:px-8;
+        @apply container flex min-h-14 flex-wrap items-center gap-x-3 px-4 sm:min-h-16 sm:gap-x-4 sm:px-8;
     }
 
     .logo-container {
-        @apply flex h-16 items-center gap-2.5 rounded-md;
+        @apply flex h-14 items-center gap-2.5 rounded-md sm:h-16;
         font-family: var(--font-heading);
         font-weight: 700;
         font-size: 1.1rem;
         letter-spacing: -0.01em;
         color: hsl(var(--foreground));
-    }
-
-    .logo-container:focus-visible,
-    .nav-tab:focus-visible {
-        @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
     }
 
     .logo-mark {
@@ -375,12 +368,21 @@
         @apply hidden sm:inline;
     }
 
-    /* Below xl the tabs wrap onto their own scrollable row under the brand. */
+    /* Below xl the tabs sit on their own scrollable row; a right-edge fade
+       signals more content. */
     .main-nav {
-        @apply order-last -mx-4 flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-2;
+        @apply order-last -mx-4 flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-1;
         @apply sm:-mx-8 sm:w-[calc(100%+4rem)] sm:px-8;
         @apply xl:order-none xl:mx-0 xl:w-auto xl:overflow-visible xl:px-0 xl:pb-0;
         scrollbar-width: none;
+        -webkit-mask-image: linear-gradient(to right, black calc(100% - 3rem), transparent);
+        mask-image: linear-gradient(to right, black calc(100% - 3rem), transparent);
+    }
+    @media (min-width: 1280px) {
+        .main-nav {
+            -webkit-mask-image: none;
+            mask-image: none;
+        }
     }
 
     .main-nav::-webkit-scrollbar {
@@ -388,8 +390,8 @@
     }
 
     .nav-tab {
-        @apply flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5;
-        @apply text-sm font-medium text-muted-foreground transition-colors;
+        @apply flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border-b-2 border-transparent px-3 py-1.5;
+        @apply text-sm font-medium text-muted-foreground transition-colors xl:min-h-10;
     }
 
     .nav-tab:hover {
@@ -397,98 +399,45 @@
     }
 
     .nav-tab.active {
-        @apply bg-primary text-primary-foreground;
-    }
-
-    .nav-tab i {
-        @apply text-xs;
+        @apply border-primary text-amber-text;
     }
 
     .beta-badge {
-        @apply rounded px-1 py-px text-[0.6rem] font-semibold uppercase leading-tight tracking-wide;
-        @apply border border-current opacity-70;
+        @apply rounded px-1 py-px text-[0.6875rem] font-semibold uppercase leading-tight tracking-wide;
+        @apply border border-current opacity-80;
     }
 
     .user-section {
         @apply flex items-center gap-2 sm:gap-3;
     }
 
-    .settings-button,
-    .github-link {
-        @apply flex items-center justify-center;
-        @apply w-9 h-9 rounded-md;
-        @apply border border-border;
-        @apply bg-background hover:bg-accent;
-        @apply text-foreground hover:text-accent-foreground;
-        @apply transition-colors cursor-pointer;
-    }
-
-    .github-link {
-        text-decoration: none;
-    }
-
-    .settings-button:hover,
-    .github-link:hover {
-        @apply shadow-sm;
+    .icon-link {
+        @apply flex h-9 w-9 items-center justify-center rounded-md border border-input bg-background text-foreground transition-colors hover:bg-accent hover:text-accent-foreground;
     }
 
     .page-footer {
-        @apply fixed bottom-0 left-0 right-0 z-40;
-        @apply flex items-center;
-        @apply h-12 px-6 gap-6;
-        @apply border-t text-sm text-muted-foreground;
-        background-color: hsl(var(--background) / 0.8);
+        @apply fixed bottom-0 left-0 right-0 z-40 flex items-center gap-4 border-t px-4 text-sm text-muted-foreground sm:px-6;
+        height: calc(3rem + env(safe-area-inset-bottom));
+        padding-bottom: env(safe-area-inset-bottom);
+        background-color: hsl(var(--background) / 0.92);
         border-top-color: hsl(var(--border));
         backdrop-filter: blur(4px);
     }
 
-    .footer-left,
+    .kya-link {
+        @apply -mx-2 flex min-h-11 items-center rounded-md px-2 font-medium underline-offset-2 hover:text-foreground hover:underline;
+    }
+
+    .footer-text {
+        @apply hidden min-w-0 flex-1 truncate sm:block;
+    }
+
     .footer-right {
-        @apply flex items-center gap-2 flex-shrink-0;
-    }
-
-    .footer-center {
-        @apply flex-1 overflow-hidden;
-        -webkit-mask-image: linear-gradient(
-            to right,
-            transparent,
-            black 10%,
-            black 90%,
-            transparent
-        );
-        mask-image: linear-gradient(
-            to right,
-            transparent,
-            black 10%,
-            black 90%,
-            transparent
-        );
-    }
-
-    .scrolling-text-wrapper {
-        @apply inline-block whitespace-nowrap;
-        animation: scroll-left 30s linear infinite;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .scrolling-text-wrapper {
-            @apply block truncate text-center;
-            animation: none;
-        }
-    }
-
-    @keyframes scroll-left {
-        from {
-            transform: translateX(100vw);
-        }
-        to {
-            transform: translateX(-100%);
-        }
+        @apply ml-auto flex shrink-0 items-center gap-1.5 text-xs;
     }
 
     /* Phones: keep brand + controls on one row by dropping the GitHub link and
-       the wallet's ERG balance badge (the balance stays in the wallet dropdown).
-       Last in the block so it beats the display rules above. */
+       the wallet's ERG balance badge (the balance stays in the wallet dropdown). */
     @media (max-width: 639px) {
         .github-link,
         .user-section :global(.wallet-connected-button > div > :last-child) {

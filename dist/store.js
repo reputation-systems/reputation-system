@@ -57,8 +57,8 @@ export const types = writable(typeRegistry(loadCustomTypes()));
  * Adds an opinion type from the text of a descriptor file (tags, prose and formal).
  * Returns the type. Its id is the digest of the formal.
  */
-export function registerType(descriptorText, isRepProof = false) {
-    const type = opinionTypeFromDescriptor(parseDescriptor(descriptorText), isRepProof);
+export function registerType(descriptorText) {
+    const type = opinionTypeFromDescriptor(parseDescriptor(descriptorText));
     types.update((map) => new Map(map).set(type.id, type));
     if (browser) {
         try {

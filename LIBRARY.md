@@ -49,7 +49,7 @@ interface OpinionType {
     tags: string[];
     prose: string;
     formal: string;
-    isRepProof: boolean; // the object is the id of another proof token
+    isRepProof: boolean; // the formal has the line object.kind=proof-id: the object is the id of another proof token
 }
 ```
 
@@ -234,7 +234,7 @@ async function updateReputationProofList(
 ```
 
 #### Types and descriptors
-`typeRegistry(...lists)` gives a `Map<string, OpinionType>` with the built-in types (`reputation-profile`, `proof-by-token`, `plain-text`) and the types that you add. `parseDescriptor(text)` reads a descriptor file (tags, prose and formal) and gives its `digest`. `opinionTypeFromDescriptor(descriptor)` makes an `OpinionType` from it. `registerType(text)` adds a type to the store of the web application (and keeps it in the browser). `REPUTATION_PROFILE_TYPE_ID`, `PROOF_BY_TOKEN_TYPE_ID` and `PLAIN_TEXT_TYPE_ID` are the ids of the built-in types.
+`typeRegistry(...lists)` gives a `Map<string, OpinionType>` with the built-in types (`reputation-profile`, `proof-by-token`, `plain-text`) and the types that you add. `parseDescriptor(text)` reads a descriptor file (tags, prose and formal) and gives its `digest`. `opinionTypeFromDescriptor(descriptor)` makes an `OpinionType` from it; its `isRepProof` is true only if the formal has the line `object.kind=proof-id` (`isProofPointer(formal)` tells it). `registerType(text)` adds a type to the store of the web application (and keeps it in the browser). `REPUTATION_PROFILE_TYPE_ID`, `PROOF_BY_TOKEN_TYPE_ID` and `PLAIN_TEXT_TYPE_ID` are the ids of the built-in types.
 
 #### `resolveBoxContent` / `resolveProofContents`
 Get the content of the boxes in mode `id` from a `ContentStore`. A box uses the bytes of a store only if their digest is R9.

@@ -18,4 +18,4 @@ export declare const types: import("svelte/store").Writable<Map<string, OpinionT
  * Adds an opinion type from the text of a descriptor file (tags, prose and formal).
  * Returns the type. Its id is the digest of the formal.
  */
-export declare function registerType(descriptorText: string, isRepProof?: boolean): OpinionType;
+export declare function registerType(descriptorText: string): OpinionType;

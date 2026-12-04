@@ -11,6 +11,9 @@ decides how many levels it follows, so a loop of proofs does not make it run for
 A positive opinion says that the first proof trusts the second proof. A negative opinion
 says that it does not.
 
+The line object.kind=proof-id of the formal says that the object is the id of a proof token:
+a reader finds the proofs that point to another proof by this line, not by the name of the type.
+
 The content is empty, or a UTF-8 text that says why the owner gives this opinion.
 
 === formal
@@ -19,4 +22,5 @@ class=opinion-type
 content=empty, or the UTF-8 bytes of a text that says why the owner gives this opinion
 name=proof-by-token
 object=the bytes of the id of the proof token that the opinion is about
+object.kind=proof-id
 reader=a reader that follows the object limits the number of levels that it follows, and does not follow the id of its own proof token

@@ -30,8 +30,13 @@ export declare function serializeDescriptor(d: {
     prose: string;
     formal: string;
 }): string;
+/** The line of a formal that says the object of an opinion is the id of a proof token. */
+export declare const PROOF_POINTER_KEY = "object.kind";
+export declare const PROOF_POINTER_VALUE = "proof-id";
+/** True if the formal says that its object is the id of another proof (a proof pointer). */
+export declare function isProofPointer(formal: string): boolean;
 /** Makes an OpinionType from a descriptor of the class `opinion-type`. */
-export declare function opinionTypeFromDescriptor(d: Descriptor, isRepProof?: boolean): OpinionType;
+export declare function opinionTypeFromDescriptor(d: Descriptor): OpinionType;
 /** The descriptor of the protocol: the contract, its registers and its rules. */
 export declare const reputation_proof_descriptor: Descriptor;
 /** The ErgoTree that the descriptor of the protocol gives (`contract.ergo_tree`). */

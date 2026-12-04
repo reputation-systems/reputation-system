@@ -8,6 +8,9 @@ import {
     REPUTATION_PROFILE_TYPE_ID,
     reputation_proof_descriptor,
     typeRegistry,
+    opinionTypeFromDescriptor,
+    isProofPointer,
+    PROOF_BY_TOKEN_TYPE_ID,
 } from "$lib/descriptors";
 import { encodeContent, parseR6, r6Hex, digestOf, resolveContent, MAX_INLINE_CONTENT_BYTES, type ContentStore } from "$lib/registers";
 import { convertToRPBox } from "$lib/profileFetch";
@@ -120,5 +123,23 @@ describe("convertToRPBox", () => {
         const box = convertToRPBox(apiBox(r6Hex(false, false), "", "99".repeat(32)), tokenId, typeRegistry())!;
         expect(box.type.name).to.equal("Unknown Type");
         expect(box.type.formal).to.equal("");
+    });
+
+    it("tells a proof pointer from the line object.kind=proof-id of the formal, not from a flag", () => {
+        const plain = "tags: a\n\nP.\n\n=== formal\nclass=opinion-type\nname=a\nobject=text\n";
+        const pointer = "tags: a\n\nP.\n\n=== formal\nclass=opinion-type\nname=a\nobject=an id\nobject.kind=proof-id\n";
+        expect(isProofPointer(parseDescriptor(plain).formal)).to.equal(false);
+        expect(isProofPointer(parseDescriptor(pointer).formal)).to.equal(true);
+        expect(opinionTypeFromDescriptor(parseDescriptor(pointer)).isRepProof).to.equal(true);
+        expect(opinionTypeFromDescriptor(parseDescriptor(plain)).isRepProof).to.equal(false);
+        // the line is in the formal, so it changes the id
+        expect(parseDescriptor(pointer).digest).to.not.equal(parseDescriptor(plain).digest);
+    });
+
+    it("marks the built-in proof-by-token as a proof pointer and the other built-ins as not", () => {
+        const byId = (id: string) => BUILTIN_TYPES.find((t) => t.id === id)!;
+        expect(byId(PROOF_BY_TOKEN_TYPE_ID).isRepProof).to.equal(true);
+        expect(byId(PLAIN_TEXT_TYPE_ID).isRepProof).to.equal(false);
+        expect(byId(REPUTATION_PROFILE_TYPE_ID).isRepProof).to.equal(false);
     });
 });

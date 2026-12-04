@@ -17,5 +17,5 @@ export { ergo_tree, ergo_tree_hash, ergo_tree_address } from './envs.js';
 export { default as reputation_proof_contract } from './contracts/reputation_proof.es.js';
 export { default as reputation_proof_descriptor_text } from './descriptors/ergo-reputation-proof.descriptor.js';
 // --- Descriptors and opinion types ---
-export { parseDescriptor, serializeDescriptor, formalDigest, formalValue, opinionTypeFromDescriptor, typeRegistry, unknownType, BUILTIN_TYPES, REPUTATION_PROFILE_TYPE_ID, PROOF_BY_TOKEN_TYPE_ID, PLAIN_TEXT_TYPE_ID, reputation_proof_descriptor, protocol_ergo_tree } from './descriptors.js';
+export { parseDescriptor, serializeDescriptor, formalDigest, formalValue, opinionTypeFromDescriptor, isProofPointer, PROOF_POINTER_KEY, PROOF_POINTER_VALUE, typeRegistry, unknownType, BUILTIN_TYPES, REPUTATION_PROFILE_TYPE_ID, PROOF_BY_TOKEN_TYPE_ID, PLAIN_TEXT_TYPE_ID, reputation_proof_descriptor, protocol_ergo_tree } from './descriptors.js';
 export { MAX_INLINE_CONTENT_BYTES, encodeContent, resolveContent, parseR6, r6Hex, digestOf } from './registers.js';

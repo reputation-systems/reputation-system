@@ -61,8 +61,15 @@ export function parseDescriptor(text) {
 export function serializeDescriptor(d) {
     return `tags: ${d.tags.join(", ")}\n\n${d.prose.trim()}\n\n=== formal\n${d.formal}\n`;
 }
+/** The line of a formal that says the object of an opinion is the id of a proof token. */
+export const PROOF_POINTER_KEY = "object.kind";
+export const PROOF_POINTER_VALUE = "proof-id";
+/** True if the formal says that its object is the id of another proof (a proof pointer). */
+export function isProofPointer(formal) {
+    return formalValue(formal, PROOF_POINTER_KEY) === PROOF_POINTER_VALUE;
+}
 /** Makes an OpinionType from a descriptor of the class `opinion-type`. */
-export function opinionTypeFromDescriptor(d, isRepProof = false) {
+export function opinionTypeFromDescriptor(d) {
     return {
         id: d.digest,
         name: d.name || d.tags[0] || d.digest.slice(0, 8),
@@ -70,7 +77,7 @@ export function opinionTypeFromDescriptor(d, isRepProof = false) {
         tags: d.tags,
         prose: d.prose,
         formal: d.formal,
-        isRepProof,
+        isRepProof: isProofPointer(d.formal),
     };
 }
 // --- The contract (protocol) ---
@@ -91,7 +98,7 @@ export const PLAIN_TEXT_TYPE_ID = plainTextDescriptor.digest;
 /** The opinion types that this library knows. Applications add their own. */
 export const BUILTIN_TYPES = [
     opinionTypeFromDescriptor(profileDescriptor),
-    opinionTypeFromDescriptor(proofByTokenDescriptor, true),
+    opinionTypeFromDescriptor(proofByTokenDescriptor),
     opinionTypeFromDescriptor(plainTextDescriptor),
 ];
 /** A Map of known types by id. A reader does not use an opinion whose type it does not know. */

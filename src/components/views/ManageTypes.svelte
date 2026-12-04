@@ -1,7 +1,14 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import { registerType } from "$lib/store";
-    import { parseDescriptor, serializeDescriptor } from "$lib/descriptors";
+    import {
+        parseDescriptor,
+        serializeDescriptor,
+        formalValue,
+        isProofPointer,
+        PROOF_POINTER_KEY,
+        PROOF_POINTER_VALUE,
+    } from "$lib/descriptors";
     import type { OpinionType } from "$lib/ReputationProof";
     import {
         PageShell,
@@ -24,7 +31,6 @@
     let newTags = "";
     let newProse = "";
     let newFormal = "name=\nclass=opinion-type\nabout=\nobject=\ncontent=";
-    let isRepProof = false;
     let creationError = "";
     let creationSuccess: { name: string; id: string } | null = null;
 
@@ -57,27 +63,49 @@
         }
     })();
     $: known = preview.digest ? types.get(preview.digest) : undefined;
-    $: detectedPointer = isRepProof || preview.cls === "proof-pointer";
-    $: canAdd = !!preview.digest && !!newTags.trim() && !!newProse.trim();
+    // A proof pointer is a line of the formal, so it is in the id and every reader sees it.
+    $: isPointer = isProofPointer(newFormal);
+    function setPointer(on: boolean) {
+        const lines = newFormal
+            .split("\n")
+            .filter((l) => !l.startsWith(`${PROOF_POINTER_KEY}=`));
+        if (on) {
+            const line = `${PROOF_POINTER_KEY}=${PROOF_POINTER_VALUE}`;
+            const at = lines.findIndex((l) => l.startsWith("object="));
+            if (at < 0) lines.push(line);
+            else lines.splice(at + 1, 0, line);
+        }
+        newFormal = lines.join("\n");
+    }
+
+    // The name of a type is the `name=` line of the formal: it is in the id. The tags only
+    // help to find the type.
+    $: formalName = formalValue(newFormal, "name").trim();
+    $: formalClass = preview.cls.trim();
+    $: classOk = formalClass === "opinion-type";
+    // The id is shown when the formal says what the type is, not for the empty template.
+    $: showId = !!preview.digest && !!formalName;
+    $: canAdd = showId && classOk && !!newTags.trim() && !!newProse.trim();
     $: whyDisabled = preview.error
         ? "Fix the formal to add the type."
-        : !newTags.trim()
-          ? "Add at least one tag: the first one is the name."
-          : !newProse.trim()
-            ? "Add the prose."
-            : !preview.digest
-              ? "Fill the formal to see the type id."
-              : "";
+        : !formalName
+          ? "Fill name= in the formal: it names the type and is part of the id."
+          : !classOk
+            ? "The class of a type must be opinion-type."
+            : !newTags.trim()
+              ? "Add at least one tag."
+              : !newProse.trim()
+                ? "Add the prose."
+                : "";
 
     function addType() {
         creationError = "";
         creationSuccess = null;
         try {
-            const type = registerType(descriptorText(), isRepProof);
+            const type = registerType(descriptorText());
             creationSuccess = { name: type.name, id: type.id };
             newTags = newProse = "";
             newFormal = "name=\nclass=opinion-type\nabout=\nobject=\ncontent=";
-            isRepProof = false;
         } catch (e: any) {
             creationError = e.message || "The descriptor is not valid.";
         }
@@ -156,12 +184,12 @@
                             id="type-tags"
                             class="flex h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:h-10 sm:text-sm"
                             bind:value={newTags}
-                            placeholder="my-type, opinion, short-tag"
+                            placeholder="trust, review, my-topic"
                             required
                             autocomplete="off"
                             aria-describedby="type-tags-help"
                         />
-                        <p id="type-tags-help" class="help-text">Comma separated. The first one is the name.</p>
+                        <p id="type-tags-help" class="help-text">Comma separated words to find the type. Not in the id.</p>
                     </div>
 
                     <div class="space-y-1.5">
@@ -199,7 +227,7 @@
                             aria-describedby="type-formal-help{preview.error ? ' type-formal-error' : ''}"
                         ></textarea>
                         <p id="type-formal-help" class="help-text">
-                            Lines of <span class="font-mono">key=value</span>. The id is the digest of this text.
+                            Lines of <span class="font-mono">key=value</span>. Fill <span class="font-mono">name=</span>; the class is <span class="font-mono">opinion-type</span>. The id is the digest of this text.
                         </p>
                         {#if preview.error}
                             <p id="type-formal-error" class="text-sm text-negative-text" role="alert">
@@ -208,38 +236,40 @@
                         {/if}
                     </div>
 
-                    <div class="nested-block space-y-2 rounded-md bg-muted p-3" aria-live="polite">
-                        <div class="field-label">Type id (R4)</div>
-                        {#if preview.digest}
-                            <DigestText value={preview.digest} head={12} tail={8} />
-                            <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                                <span>Detected class</span>
-                                <ClassBadge kind={detectedPointer ? "proof-pointer" : "opinion"} />
-                            </div>
-                        {:else}
-                            <p class="help-text">Fill the formal to see the id. It updates as you type.</p>
-                        {/if}
-                        {#if known}
-                            <Callout tone="info">Already known as {known.name}. Adding it again keeps one entry.</Callout>
-                        {/if}
-                    </div>
-
                     <div class="flex items-start gap-3">
                         <input
                             type="checkbox"
                             id="is-reputation-proof"
                             class="mt-1 h-5 w-5 shrink-0 accent-primary"
-                            bind:checked={isRepProof}
+                            checked={isPointer}
+                            on:change={(e) => setPointer(e.currentTarget.checked)}
                             aria-describedby="is-rep-help"
                         />
                         <div class="space-y-0.5">
                             <label for="is-reputation-proof" class="field-label">
-                                The object is the id of another proof (proof pointer)
+                                This is a proof pointer: the object is the id of another proof
                             </label>
                             <p id="is-rep-help" class="help-text">
-                                The reputation is computed by following the object to that proof. It is not part of the id.
+                                The reputation is computed by following the object to that proof. It adds the line object.kind=proof-id to the formal, so it is in the id and every reader sees it.
                             </p>
                         </div>
+                    </div>
+
+                    <div class="nested-block space-y-2 rounded-md bg-muted p-3" aria-live="polite">
+                        <div class="field-label">Type id (R4)</div>
+                        {#if showId}
+                            <DigestText value={preview.digest} head={12} tail={8} />
+                            <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                                <span>Class</span>
+                                <span class="badge bg-muted font-mono text-muted-foreground">{formalClass || "none"}</span>
+                                <ClassBadge kind={isPointer ? "proof-pointer" : "opinion"} />
+                            </div>
+                        {:else}
+                            <p class="help-text">Fill name= in the formal to see the id. It updates as you type.</p>
+                        {/if}
+                        {#if known}
+                            <Callout tone="info">Already known as {known.name}. Adding it again keeps one entry.</Callout>
+                        {/if}
                     </div>
 
                     <div class="space-y-2">

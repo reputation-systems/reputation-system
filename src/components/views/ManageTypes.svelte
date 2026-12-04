@@ -1,14 +1,24 @@
 <script lang="ts">
-    import { onMount, onDestroy } from "svelte";
+    import { onMount } from "svelte";
     import { registerType } from "$lib/store";
     import { parseDescriptor, serializeDescriptor } from "$lib/descriptors";
     import type { OpinionType } from "$lib/ReputationProof";
+    import {
+        PageShell,
+        PageHeader,
+        DigestText,
+        ClassBadge,
+        Callout,
+        EmptyState,
+    } from "$lib/components/ui/descriptor";
+    import { Button } from "$lib/components/ui/button";
+    import Search from "lucide-svelte/icons/search";
+    import Plus from "lucide-svelte/icons/plus";
+    import Library from "lucide-svelte/icons/library";
+    import ChevronRight from "lucide-svelte/icons/chevron-right";
 
     export let types: Map<string, OpinionType>;
 
-    let isFormCollapsed = false;
-
-    // --- Form State ---
     // A type has no deployment: its id is the digest of its formal. The tags and the prose
     // give context to a person and are not a part of the id.
     let newTags = "";
@@ -16,23 +26,15 @@
     let newFormal = "name=\nclass=opinion-type\nabout=\nobject=\ncontent=";
     let isRepProof = false;
     let creationError = "";
-    let creationSuccessMessage = "";
+    let creationSuccess: { name: string; id: string } | null = null;
 
-    // --- Logic for Collapsible Form ---
-    const handleScroll = () => {
-        if (window.scrollY > 20) {
-            isFormCollapsed = true;
-        } else if (window.scrollY < 5) {
-            isFormCollapsed = false;
-        }
-    };
+    let query = "";
+    let classFilter: "all" | "opinion" | "proof-pointer" = "all";
+    let editorOpen = true;
 
+    // On small screens the editor starts closed when there is a list to read.
     onMount(() => {
-        window.addEventListener("scroll", handleScroll, { passive: true });
-    });
-
-    onDestroy(() => {
-        window.removeEventListener("scroll", handleScroll);
+        if (window.innerWidth < 1024 && types.size > 0) editorOpen = false;
     });
 
     function descriptorText(): string {
@@ -43,432 +45,339 @@
         });
     }
 
-    // The id that the formal gives, shown before the user adds it.
-    $: previewId = (() => {
+    // The id that the formal gives, shown live before the user adds it.
+    $: preview = (() => {
+        void newTags, newProse, newFormal;
+        if (!newFormal.trim()) return { digest: "", cls: "", error: "" };
         try {
-            return parseDescriptor(descriptorText()).digest;
-        } catch {
-            return "";
+            const d: any = parseDescriptor(descriptorText());
+            return { digest: d.digest as string, cls: (d.class as string) ?? "", error: "" };
+        } catch (e: any) {
+            return { digest: "", cls: "", error: e?.message || "The descriptor is not valid." };
         }
     })();
+    $: known = preview.digest ? types.get(preview.digest) : undefined;
+    $: detectedPointer = isRepProof || preview.cls === "proof-pointer";
+    $: canAdd = !!preview.digest && !!newTags.trim() && !!newProse.trim();
+    $: whyDisabled = preview.error
+        ? "Fix the formal to add the type."
+        : !newTags.trim()
+          ? "Add at least one tag: the first one is the name."
+          : !newProse.trim()
+            ? "Add the prose."
+            : !preview.digest
+              ? "Fill the formal to see the type id."
+              : "";
 
-    // --- Add a type: it goes in the registry of this browser ---
     function addType() {
         creationError = "";
-        creationSuccessMessage = "";
+        creationSuccess = null;
         try {
             const type = registerType(descriptorText(), isRepProof);
-            creationSuccessMessage = `Type added. Its id (R4) is ${type.id}`;
+            creationSuccess = { name: type.name, id: type.id };
             newTags = newProse = "";
+            newFormal = "name=\nclass=opinion-type\nabout=\nobject=\ncontent=";
             isRepProof = false;
         } catch (e: any) {
             creationError = e.message || "The descriptor is not valid.";
         }
     }
 
-    function copyToClipboard(text: string) {
-        const textArea = document.createElement("textarea");
-        textArea.value = text;
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        try {
-            document.execCommand("copy");
-        } catch (err) {
-            console.error("Failed to copy text: ", err);
-        }
-        document.body.removeChild(textArea);
+    function keyLines(formal: string): { key: string; value: string }[] {
+        return formal
+            .split("\n")
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .map((l) => {
+                const i = l.indexOf("=");
+                return i < 0 ? { key: l, value: "" } : { key: l.slice(0, i), value: l.slice(i + 1) };
+            });
+    }
+
+    $: list = Array.from(types.values()).filter((t) => {
+        if (classFilter === "opinion" && t.isRepProof) return false;
+        if (classFilter === "proof-pointer" && !t.isRepProof) return false;
+        const q = query.trim().toLowerCase();
+        if (!q) return true;
+        return (
+            t.name.toLowerCase().includes(q) ||
+            t.id.toLowerCase().startsWith(q) ||
+            t.tags.some((g) => g.toLowerCase().includes(q))
+        );
+    });
+
+    const filters = [
+        { id: "all", label: "All" },
+        { id: "opinion", label: "Opinion types" },
+        { id: "proof-pointer", label: "Proof pointers" },
+    ] as const;
+
+    function clearFilters() {
+        query = "";
+        classFilter = "all";
     }
 </script>
 
-<svelte:head>
-    <link
-        rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.1/css/all.min.css"
-        integrity="sha512-KfkfwYDsLkIlwQp6LFnl8zNdLGxu9YAA1QvwINks4PhcElQSvqcyVLLD9aMhXd13uQjoXtEKNosOWaZqXgel0g=="
-        crossorigin="anonymous"
-        referrerpolicy="no-referrer"
+<PageShell width="default">
+    <PageHeader
+        title="Types"
+        subtitle="A type is the blake2b-256 digest of the formal of a descriptor (R4 of every proof). No token, no deployment."
     />
-</svelte:head>
 
-<div class="types-container">
-    <div class="form-box" class:collapsed={isFormCollapsed}>
-        <h2 class="form-title">
-            Add a Type
-            <div
-                class="info-tooltip"
-                title="An opinion type is identified by the digest of its formal. It needs no token and no deployment: any formal can go on the ledger. A reader only uses the opinions whose formal it knows."
-            >
-                <i class="fas fa-question-circle"></i>
-            </div>
-        </h2>
-        <p class="form-description">
-            Write the descriptor of a type: tags, prose and formal. The id of the
-            type is the digest of the formal only. It is kept in this browser.
-        </p>
-        <form class="form" on:submit|preventDefault={addType}>
-            <div class="form-grid">
-                <input
-                    class="form-input full-width"
-                    bind:value={newTags}
-                    placeholder="Tags, separated by commas. The first tag is the name."
-                    required
-                />
-                <textarea
-                    class="form-input"
-                    bind:value={newProse}
-                    placeholder="Prose: what the type is for, in context..."
-                    required
-                    rows="4"
-                ></textarea>
-                <textarea
-                    class="form-input"
-                    bind:value={newFormal}
-                    placeholder="Formal: lines of key=value"
-                    required
-                    rows="6"
-                ></textarea>
-            </div>
+    <Callout tone="info">
+        Anyone can publish any formal. A reader only uses opinions whose formal it knows. Types are kept in this browser only.
+    </Callout>
 
-            <div class="checkbox-container">
-                <input
-                    type="checkbox"
-                    id="is-reputation-proof"
-                    class="form-checkbox"
-                    bind:checked={isRepProof}
-                />
-                <label for="is-reputation-proof"
-                    >The object is the id of another proof token
-                    <div
-                        class="info-tooltip"
-                        title="If checked, the reputation is computed by following the object to the proof that it names."
-                    >
-                        <i class="fas fa-question-circle"></i>
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:items-start">
+        <!-- Editor (first on mobile as a disclosure, right column on desktop) -->
+        <section class="card-surface order-1 space-y-4 lg:order-2" aria-labelledby="add-type-title">
+            <details bind:open={editorOpen} class="group lg:[&>summary]:pointer-events-none">
+                <summary
+                    class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-sm [&::-webkit-details-marker]:hidden"
+                >
+                    <h2 id="add-type-title" class="section-title">Add a type</h2>
+                    <ChevronRight
+                        class="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 lg:hidden"
+                        aria-hidden="true"
+                    />
+                </summary>
+
+                <form class="mt-4 space-y-4" on:submit|preventDefault={addType}>
+                    <p class="help-text">
+                        Write a descriptor: tags, prose and formal. Only the formal is in the id.
+                    </p>
+
+                    <div class="space-y-1.5">
+                        <label class="field-label flex items-center justify-between gap-2" for="type-tags">
+                            <span>Tags</span>
+                            <span class="badge bg-muted text-muted-foreground">not in the id</span>
+                        </label>
+                        <input
+                            id="type-tags"
+                            class="flex h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:h-10 sm:text-sm"
+                            bind:value={newTags}
+                            placeholder="my-type, opinion, short-tag"
+                            required
+                            autocomplete="off"
+                            aria-describedby="type-tags-help"
+                        />
+                        <p id="type-tags-help" class="help-text">Comma separated. The first one is the name.</p>
                     </div>
-                </label>
+
+                    <div class="space-y-1.5">
+                        <label class="field-label flex items-center justify-between gap-2" for="type-prose">
+                            <span>Prose</span>
+                            <span class="badge bg-muted text-muted-foreground">not in the id</span>
+                        </label>
+                        <textarea
+                            id="type-prose"
+                            class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm"
+                            bind:value={newProse}
+                            placeholder="One or two sentences: what an opinion of this type means and when to give it."
+                            required
+                            rows="4"
+                            aria-describedby="type-prose-help"
+                        ></textarea>
+                        <p id="type-prose-help" class="help-text">For people: what the type is for, in context.</p>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="field-label flex items-center justify-between gap-2" for="type-formal">
+                            <span>Formal</span>
+                            <span class="badge bg-primary/15 text-amber-text">in the id</span>
+                        </label>
+                        <textarea
+                            id="type-formal"
+                            class="flex w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-base sm:text-sm"
+                            bind:value={newFormal}
+                            required
+                            rows="6"
+                            spellcheck="false"
+                            autocapitalize="off"
+                            autocomplete="off"
+                            aria-invalid={preview.error ? "true" : undefined}
+                            aria-describedby="type-formal-help{preview.error ? ' type-formal-error' : ''}"
+                        ></textarea>
+                        <p id="type-formal-help" class="help-text">
+                            Lines of <span class="font-mono">key=value</span>. The id is the digest of this text.
+                        </p>
+                        {#if preview.error}
+                            <p id="type-formal-error" class="text-sm text-negative-text" role="alert">
+                                {preview.error}
+                            </p>
+                        {/if}
+                    </div>
+
+                    <div class="nested-block space-y-2 rounded-md bg-muted p-3" aria-live="polite">
+                        <div class="field-label">Type id (R4)</div>
+                        {#if preview.digest}
+                            <DigestText value={preview.digest} head={12} tail={8} />
+                            <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                                <span>Detected class</span>
+                                <ClassBadge kind={detectedPointer ? "proof-pointer" : "opinion"} />
+                            </div>
+                        {:else}
+                            <p class="help-text">Fill the formal to see the id. It updates as you type.</p>
+                        {/if}
+                        {#if known}
+                            <Callout tone="info">Already known as {known.name}. Adding it again keeps one entry.</Callout>
+                        {/if}
+                    </div>
+
+                    <div class="flex items-start gap-3">
+                        <input
+                            type="checkbox"
+                            id="is-reputation-proof"
+                            class="mt-1 h-5 w-5 shrink-0 accent-primary"
+                            bind:checked={isRepProof}
+                            aria-describedby="is-rep-help"
+                        />
+                        <div class="space-y-0.5">
+                            <label for="is-reputation-proof" class="field-label">
+                                The object is the id of another proof (proof pointer)
+                            </label>
+                            <p id="is-rep-help" class="help-text">
+                                The reputation is computed by following the object to that proof. It is not part of the id.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <Button type="submit" disabled={!canAdd} class="w-full sm:w-auto">
+                            <Plus class="mr-1.5 h-4 w-4" aria-hidden="true" />
+                            Add type
+                        </Button>
+                        {#if !canAdd && whyDisabled}
+                            <p class="help-text">{whyDisabled}</p>
+                        {/if}
+                    </div>
+
+                    {#if creationError}
+                        <Callout tone="danger">{creationError}</Callout>
+                    {/if}
+                    {#if creationSuccess}
+                        <Callout tone="success" title="Type added">
+                            <span class="block">{creationSuccess.name}</span>
+                            <DigestText value={creationSuccess.id} />
+                            <span class="block">Saved in this browser only.</span>
+                        </Callout>
+                    {/if}
+                </form>
+            </details>
+        </section>
+
+        <!-- Known types -->
+        <section class="order-2 min-w-0 space-y-4 lg:order-1" aria-labelledby="known-types-title">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 id="known-types-title" class="section-title">Known types</h2>
+                <span class="badge bg-muted text-muted-foreground">{list.length} of {types.size}</span>
             </div>
 
-            {#if previewId}
-                <p class="type-id" title={previewId}>ID: {previewId}</p>
-            {/if}
+            <div class="space-y-2">
+                <div class="relative">
+                    <label class="sr-only" for="type-search">Search types by name, tag or id</label>
+                    <Search
+                        class="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground sm:top-3"
+                        aria-hidden="true"
+                    />
+                    <input
+                        id="type-search"
+                        type="search"
+                        bind:value={query}
+                        placeholder="Search by name, tag or id"
+                        autocomplete="off"
+                        spellcheck="false"
+                        class="flex h-11 w-full rounded-md border border-input bg-background pl-9 pr-3 text-base sm:h-10 sm:text-sm"
+                    />
+                </div>
+                <div class="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter by class">
+                    {#each filters as f}
+                        <button
+                            type="button"
+                            aria-pressed={classFilter === f.id}
+                            on:click={() => (classFilter = f.id)}
+                            class="min-h-[44px] shrink-0 rounded-full border px-4 text-sm sm:min-h-9 {classFilter === f.id
+                                ? 'border-primary bg-primary/15 font-medium text-amber-text'
+                                : 'border-border text-muted-foreground hover:text-foreground'}"
+                        >
+                            {f.label}
+                        </button>
+                    {/each}
+                </div>
+            </div>
 
-            <button class="form-button" type="submit">Add Type</button>
+            {#if types.size === 0}
+                <EmptyState
+                    title="No types in this browser yet"
+                    description="Add a descriptor, or paste a formal you got from someone. Only opinions whose type you know are shown."
+                >
+                    <Library slot="icon" class="h-5 w-5" aria-hidden="true" />
+                </EmptyState>
+            {:else if list.length === 0}
+                <EmptyState title="No types match" description="Try another name, tag or id prefix, or another class.">
+                    <Button slot="actions" variant="outline" type="button" on:click={clearFilters}>Clear filters</Button>
+                </EmptyState>
+            {:else}
+                <ul class="space-y-3">
+                    {#each list as type (type.id)}
+                        {@const extraTags = type.tags.slice(1)}
+                        <li class="card-surface space-y-3">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <h3 class="min-w-0 text-base font-semibold [overflow-wrap:anywhere]">{type.name}</h3>
+                                <ClassBadge kind={type.isRepProof ? "proof-pointer" : "opinion"} />
+                            </div>
+                            {#if type.description}
+                                <p class="help-text line-clamp-2">{type.description}</p>
+                            {/if}
+                            {#if extraTags.length > 0}
+                                <ul class="flex flex-wrap gap-1.5" aria-label="Tags">
+                                    {#each extraTags as tag}
+                                        <li class="badge bg-muted text-muted-foreground">{tag}</li>
+                                    {/each}
+                                </ul>
+                            {/if}
+                            <DigestText value={type.id} label="Type id" />
 
-            {#if creationError}
-                <p class="error-message">{creationError}</p>
-            {/if}
-            {#if creationSuccessMessage}
-                <p class="success-message">{creationSuccessMessage}</p>
-            {/if}
-        </form>
-    </div>
-
-    <div class="list-area">
-        <h3 class="list-title">Known Types ({types.size})</h3>
-        <div class="list-container">
-            {#if types.size > 0}
-                <ul class="types-list">
-                    {#each Array.from(types.values()) as type (type.id)}
-                        <li class="type-item">
-                            <div class="type-header">
-                                <span class="type-name">{type.name}</span>
-                                <div class="version-wrapper">
-                                    {#if type.isRepProof}
-                                        <span class="proof-tag">Proof pointer</span>
-                                    {/if}
+                            <details class="group">
+                                <summary
+                                    class="flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 rounded-sm text-sm text-muted-foreground hover:text-foreground sm:min-h-0 [&::-webkit-details-marker]:hidden"
+                                >
+                                    <ChevronRight
+                                        class="h-4 w-4 transition-transform group-open:rotate-90"
+                                        aria-hidden="true"
+                                    />
+                                    Tags, prose and formal
+                                </summary>
+                                <div class="mt-2 space-y-3">
+                                    <div>
+                                        <div class="section-title">Tags</div>
+                                        <p class="text-sm [overflow-wrap:anywhere]">{type.tags.join(", ") || "None"}</p>
+                                    </div>
+                                    <div>
+                                        <div class="section-title">Prose (not in the id)</div>
+                                        {#if type.prose}
+                                            <p class="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{type.prose}</p>
+                                        {:else}
+                                            <p class="help-text">None</p>
+                                        {/if}
+                                    </div>
+                                    <div>
+                                        <div class="section-title">Formal (in the id)</div>
+                                        <dl class="nested-block space-y-1 rounded-md bg-muted p-3 font-mono text-xs">
+                                            {#each keyLines(type.formal) as line}
+                                                <div class="[overflow-wrap:anywhere]">
+                                                    <dt class="inline text-muted-foreground">{line.key}=</dt>
+                                                    <dd class="inline">{line.value}</dd>
+                                                </div>
+                                            {/each}
+                                        </dl>
+                                    </div>
                                 </div>
-                            </div>
-                            <p class="type-description">{type.description}</p>
-                            {#if type.tags.length > 0}
-                                <p class="type-schema">Tags: {type.tags.join(", ")}</p>
-                            {/if}
-                            {#if type.prose}
-                                <details>
-                                    <summary>Prose and formal</summary>
-                                    <p class="type-description" style="white-space: pre-wrap">{type.prose}</p>
-                                    <pre class="type-description">{type.formal}</pre>
-                                </details>
-                            {/if}
-                            <div class="type-footer">
-                                <span class="type-id" title={type.id}
-                                    >ID: {type.id}</span
-                                >
-                                <button
-                                    class="copy-button"
-                                    on:click={() => copyToClipboard(type.id)}
-                                    title="Copy the id (R4)"
-                                >
-                                    <i class="far fa-copy"></i>
-                                </button>
-                            </div>
+                            </details>
                         </li>
                     {/each}
                 </ul>
-            {:else}
-                <div class="no-results-box">
-                    <p>No types known.</p>
-                </div>
             {/if}
-        </div>
+        </section>
     </div>
-</div>
-
-<style>
-    .success-message {
-        color: #a7f3d0;
-        background-color: rgba(52, 211, 153, 0.1);
-        border: 1px solid #34d399;
-        padding: 0.75rem;
-        border-radius: 6px;
-        margin-top: 1rem;
-        font-family: monospace;
-        word-break: break-all;
-    }
-    .info-tooltip {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--amber-text);
-        font-size: 0.9rem;
-        cursor: help;
-        margin-left: 0.5rem;
-        vertical-align: middle;
-        transition: transform 0.2s ease;
-    }
-    .info-tooltip:hover {
-        transform: scale(1.2);
-    }
-    .types-container {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 2rem 1rem;
-        gap: 2rem;
-    }
-
-    .form-box {
-        width: 100%;
-        max-width: 800px;
-
-        /* --- NUEVA ESTRATEGIA DE POSICIONAMIENTO --- */
-        position: sticky;
-        top: 70px; /* Se pega 70px desde arriba (para dejar espacio a la barra de nav) */
-        z-index: 10;
-
-        /* --- NUEVA ESTRATEGIA DE ANIMACIÓN --- */
-        transition:
-            transform 0.5s ease-in-out,
-            opacity 0.5s ease-in-out;
-
-        /* Estilos visuales (sin cambios) */
-        padding: 2rem;
-        border-radius: 12px;
-        background-color: hsl(var(--card));
-        border: 1px solid hsl(var(--border));
-        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.15);
-    }
-
-    .form-box.collapsed {
-        /* Lo deslizamos hacia arriba hasta ocultarlo */
-        transform: translateY(-120%);
-        opacity: 0;
-        pointer-events: none; /* Evita que se pueda interactuar con el formulario oculto */
-    }
-
-    .form-title {
-        font-size: 1.75rem;
-        margin: 0 0 0.5rem 0;
-        text-align: center;
-        color: var(--amber-text);
-    }
-    .form-description {
-        margin: 0 0 1.5rem 0;
-        color: hsl(var(--muted-foreground));
-        font-size: 0.95rem;
-        text-align: center;
-    }
-    .form-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 1rem;
-        margin-bottom: 1rem;
-    }
-    .form-input {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 0.75rem;
-        font-size: 1rem;
-        border-radius: 6px;
-        border: 1px solid hsl(var(--input));
-        background-color: hsl(var(--muted));
-        color: hsl(var(--foreground));
-    }
-    .form-input:disabled {
-        background-color: hsl(var(--muted) / 0.5);
-        cursor: not-allowed;
-    }
-    textarea.form-input {
-        resize: vertical;
-    }
-    .checkbox-container {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        margin-bottom: 1.5rem;
-        color: hsl(var(--muted-foreground));
-    }
-    .form-checkbox {
-        width: 1.15rem;
-        height: 1.15rem;
-        accent-color: #fbbf24;
-        cursor: pointer;
-    }
-    .form-button {
-        width: 100%;
-        padding: 0.8rem 1.5rem;
-        border: none;
-        border-radius: 6px;
-        font-weight: bold;
-        cursor: pointer;
-        background-color: #fbbf24;
-        color: hsl(var(--primary-foreground));
-        font-size: 1.1rem;
-    }
-    .form-button:disabled {
-        background-color: hsl(var(--muted));
-        color: hsl(var(--muted-foreground));
-        cursor: not-allowed;
-    }
-    .list-area {
-        width: 100%;
-        max-width: 1100px;
-        text-align: center;
-    }
-    .list-title {
-        font-size: 1.5rem;
-        color: hsl(var(--foreground));
-        border-bottom: 1px solid hsl(var(--border));
-        padding-bottom: 0.5rem;
-        margin-bottom: 1.5rem;
-    }
-    .loader {
-        margin: 1rem auto;
-        border: 4px solid hsl(var(--muted));
-        border-top: 4px solid #fbbf24;
-        border-radius: 50%;
-        width: 40px;
-        height: 40px;
-        animation: spin 1s linear infinite;
-    }
-    @keyframes spin {
-        0% {
-            transform: rotate(0deg);
-        }
-        100% {
-            transform: rotate(360deg);
-        }
-    }
-    .types-list {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-    }
-    .type-item {
-        background-color: hsl(var(--muted));
-        padding: 1.5rem;
-        border-radius: 8px;
-        border: 1px solid hsl(var(--border));
-        text-align: left;
-    }
-    .type-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        margin-bottom: 0.5rem;
-    }
-    .type-name {
-        font-size: 1.25rem;
-        font-weight: bold;
-        color: var(--amber-text);
-    }
-    .type-description {
-        color: hsl(var(--muted-foreground));
-        margin: 0.5rem 0 1rem 0;
-        font-style: italic;
-    }
-    .type-schema {
-        font-size: 0.9rem;
-        margin: 0.5rem 0 1rem 0;
-        /* schema URIs can be long unbroken strings (even inline JSON) */
-        overflow-wrap: anywhere;
-    }
-    .type-schema a {
-        color: var(--amber-text);
-        text-decoration: none;
-    }
-    .type-schema a:hover {
-        text-decoration: underline;
-    }
-    .type-footer {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        background-color: hsl(var(--card));
-        padding: 0.5rem 1rem;
-        margin: 1rem -1.5rem -1.5rem -1.5rem;
-        border-bottom-left-radius: 8px;
-        border-bottom-right-radius: 8px;
-        border-top: 1px solid hsl(var(--border));
-    }
-    .type-id {
-        font-family: monospace;
-        font-size: 0.85rem;
-        color: hsl(var(--muted-foreground));
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 20ch;
-    }
-    .copy-button {
-        background: none;
-        border: none;
-        color: hsl(var(--muted-foreground));
-        cursor: pointer;
-        font-size: 1rem;
-    }
-    .copy-button:hover {
-        color: var(--amber-text);
-    }
-    .error-message {
-        color: #ff6b6b;
-        background-color: rgba(255, 107, 107, 0.1);
-        border: 1px solid #ff6b6b;
-        padding: 0.75rem;
-        border-radius: 6px;
-        margin-top: 1rem;
-    }
-    .no-results-box {
-        padding: 2rem;
-        background-color: hsl(var(--card));
-        border-radius: 8px;
-    }
-    .version-wrapper {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-    }
-    .proof-tag {
-        background-color: #8b5cf6a8;
-        color: white;
-        padding: 0.2rem 0.6rem;
-        border-radius: 9999px;
-        font-size: 0.7rem;
-        font-weight: 500;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        line-height: 1.2;
-    }
-</style>
+</PageShell>

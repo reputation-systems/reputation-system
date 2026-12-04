@@ -2,6 +2,22 @@
     import { create_opinion } from "$lib/create_opinion";
     import { explorer_uri } from "$lib/store";
     import type { RPBox, ReputationProof } from "$lib/ReputationProof";
+    import { currentPage } from "../../routes/navigation";
+    import { Button } from "$lib/components/ui/button/index.js";
+    import { Input } from "$lib/components/ui/input/index.js";
+    import {
+        TypeChip,
+        DigestText,
+        EmptyState,
+        Callout,
+        LockBadge,
+        PolarityBadge,
+        PointerText,
+    } from "$lib/components/ui/descriptor";
+    import Send from "lucide-svelte/icons/send";
+    import ThumbsUp from "lucide-svelte/icons/thumbs-up";
+    import ThumbsDown from "lucide-svelte/icons/thumbs-down";
+    import WizardShell from "./WizardShell.svelte";
 
     export let proofs: Map<string, ReputationProof>;
     export let connected: boolean;
@@ -23,6 +39,18 @@
     let isLoading = false;
     let errorMessage = "";
     let successMessage = "";
+    let lastTx = "";
+
+    const stepNames = [
+        "Select the proof",
+        "Object of the opinion (R5)",
+        "Weight and polarity",
+        "Add content (optional)",
+        "Lock (R6)",
+        "Review and sign",
+    ];
+    const stepLabels = ["Proof", "Object", "Weight", "Content", "Lock", "Sign"];
+    const HEX64 = /^[0-9a-fA-F]{64}$/;
 
     // --- REACTIVE LOGIC ---
     $: selectedProof = proof_to_update_id
@@ -87,7 +115,8 @@
             );
 
             if (txId) {
-                successMessage = `Proof updated successfully! Transaction ID: ${txId}`;
+                successMessage = "Opinion sent.";
+                lastTx = String(txId);
             } else {
                 errorMessage =
                     "Transaction was submitted, but no transaction ID was returned.";
@@ -112,383 +141,321 @@
             }
         }
     }
+
+    function reset() {
+        currentStep = 1;
+        proof_to_update_id = "";
+        object_to_assign = "";
+        token_amount = 100;
+        is_negative = false;
+        contentString = "";
+        is_locked = false;
+        errorMessage = "";
+        successMessage = "";
+        lastTx = "";
+    }
+
+    $: spendableProofs = Array.from(proofs.values()).filter((p) => p.can_be_spend);
+    $: usedType = selectedProof?.types?.[0];
+    $: needsProofId = !!usedType?.isRepProof;
+    $: objectTrim = object_to_assign.trim();
+    $: objectValid = !!objectTrim && (!needsProofId || HEX64.test(objectTrim));
+    $: amountValid =
+        Number.isFinite(token_amount) &&
+        token_amount > 0 &&
+        (!spendable_box || token_amount <= spendable_box.token_amount);
+    $: canNext =
+        currentStep === 1
+            ? !!proof_to_update_id && !!spendable_box
+            : currentStep === 2
+              ? objectValid
+              : currentStep === 3
+                ? amountValid
+                : true;
+    $: why =
+        currentStep === 1
+            ? !proof_to_update_id
+                ? "Choose a proof to continue."
+                : "This proof has no free supply."
+            : currentStep === 2
+              ? needsProofId
+                  ? "Enter a 64-character proof id to continue."
+                  : "Enter an object to continue."
+              : "Enter a weight between 1 and the free supply.";
+    $: contentKind = !contentString.trim()
+        ? ""
+        : typeof data === "object" && data !== null
+          ? "JSON"
+          : "Text";
+    $: pct =
+        selectedProof && selectedProof.total_amount > 0 && token_amount > 0
+            ? (token_amount / selectedProof.total_amount) * 100
+            : 0;
+
 </script>
 
-<div class="wizard-container">
-    <header class="wizard-header">
-        <h2>Update an Existing Proof</h2>
-        <div class="progress-bar">
-            <div
-                class="progress-bar-fill"
-                style="width: {((currentStep - 1) / (totalSteps - 1)) * 100}%"
-            />
-        </div>
-    </header>
-
-    <div class="step-content">
-        {#if currentStep === 1}
-            <h4>Step 1: Select Proof to Update</h4>
-            <label for="proof-select"
-                >Your Proofs<span class="required">*</span></label
+<WizardShell
+    step={currentStep}
+    total={totalSteps}
+    stepName={stepNames[currentStep - 1]}
+    labels={stepLabels}
+    {canNext}
+    whyDisabled={why}
+    busy={isLoading}
+    on:next={nextStep}
+    on:prev={prevStep}
+    on:submit={handleSubmit}
+>
+    {#if currentStep === 1}
+        {#if spendableProofs.length === 0}
+            <EmptyState
+                title="No proof can give an opinion yet"
+                description="None of your proofs has free supply, or you do not own any. Create a proof first, then come back."
             >
-            <select
-                id="proof-select"
-                class="input"
-                bind:value={proof_to_update_id}
-                required
-            >
-                <option value="" disabled
-                    >-- Choose one of your proofs --</option
+                <Send slot="icon" class="h-5 w-5" aria-hidden="true" />
+                <Button slot="actions" type="button" variant="outline" on:click={() => currentPage.set("create")}>Create a proof</Button>
+            </EmptyState>
+        {:else}
+            <div class="space-y-1.5">
+                <label class="field-label" for="proof-select">Your proof<span class="ml-1 text-destructive" aria-hidden="true">*</span></label>
+                <select
+                    id="proof-select"
+                    class="h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:text-sm"
+                    bind:value={proof_to_update_id}
+                    required
+                    aria-describedby="proof-help"
                 >
-                {#each Array.from(proofs.values()) as proof (proof.token_id)}
-                    {#if proof.can_be_spend}
+                    <option value="" disabled>Choose one of your proofs</option>
+                    {#each spendableProofs as proof (proof.token_id)}
                         <option value={proof.token_id}>
-                            {proof.types.map((t) => t.name).join(", ")} (Total:
-                            {proof.total_amount}) - ID: {proof.token_id.substring(
-                                0,
-                                10,
-                            )}...
+                            {proof.types[0]?.name ?? "Unknown type"} - {proof.token_id.slice(0, 8)} (supply {proof.total_amount})
                         </option>
-                    {/if}
-                {/each}
-            </select>
-            {#if proofs.size === 0}
-                <p class="help-text error-text">
-                    You do not own any reputation proofs to update.
-                </p>
-            {/if}
-            {#if selectedProof}
-                {#if spendable_box}
+                    {/each}
+                </select>
+                <p id="proof-help" class="help-text">The opinion is paid from the free supply of this proof.</p>
+            </div>
+        {/if}
+        {#if selectedProof}
+            <div class="card-surface space-y-2 text-sm">
+                <p class="help-text">The new opinion will use this type:</p>
+                {#if usedType}<TypeChip type={usedType} />{/if}
+                {#if selectedProof.types.length > 1}
                     <p class="help-text">
-                        Tokens available to assign: {spendable_box.token_amount}
-                    </p>
-                {:else}
-                    <p class="help-text error-text">
-                        Warning: This proof has no unassigned tokens. You cannot
-                        add new opinions.
+                        This proof has {selectedProof.types.length} types. Opinions always use the first one.
                     </p>
                 {/if}
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span class="flex items-center gap-1.5 text-muted-foreground">Proof id <DigestText value={selectedProof.token_id} /></span>
+                    <span class="text-muted-foreground">Total supply <strong class="text-foreground">{selectedProof.total_amount.toLocaleString()}</strong></span>
+                    {#if spendable_box}
+                        <span class="text-muted-foreground">Free supply <strong class="text-foreground">{spendable_box.token_amount.toLocaleString()}</strong></span>
+                    {/if}
+                </div>
+            </div>
+            {#if !spendable_box}
+                <Callout tone="warning">This proof has no free supply. You cannot add new opinions with it.</Callout>
             {/if}
         {/if}
+    {/if}
 
-        {#if currentStep === 2}
-            <h4>Step 2: Define New Pointer</h4>
-            <label for="object-assign-input"
-                >Object to Evaluate<span class="required">*</span></label
-            >
-            <input
+    {#if currentStep === 2}
+        <div class="space-y-1.5">
+            <label class="field-label" for="object-assign-input">Object<span class="ml-1 text-destructive" aria-hidden="true">*</span></label>
+            <Input
                 id="object-assign-input"
                 type="text"
-                class="input"
+                class={needsProofId || HEX64.test(objectTrim) ? "font-mono" : ""}
                 bind:value={object_to_assign}
-                placeholder="URL, another token ID, text, etc."
+                placeholder={needsProofId ? "64-hex proof id" : "URL, hash, text or a proof id"}
+                spellcheck="false"
+                autocomplete="off"
+                list="known-proofs"
                 required
+                aria-required="true"
+                aria-invalid={objectTrim && !objectValid ? "true" : undefined}
+                aria-describedby="object-help object-err"
             />
-            <p class="help-text">
-                What is this new opinion about? You can point to any on-chain or
-                off-chain object.
+            <datalist id="known-proofs">
+                {#each Array.from(proofs.values()) as p (p.token_id)}
+                    <option value={p.token_id}>{p.types[0]?.name ?? "Proof"} - {p.token_id.slice(0, 8)}</option>
+                {/each}
+            </datalist>
+            <p id="object-help" class="help-text">
+                {#if needsProofId}
+                    This type points to another proof. The object must be a proof id (64 hex characters).
+                {:else}
+                    What is this opinion about? Text, a URL, a hash, or the id of another proof (a proof pointer).
+                {/if}
             </p>
-        {/if}
-
-        {#if currentStep === 3}
-            <h4>Step 3: Assign Weight & Opinion</h4>
-            <label for="token-amount"
-                >Amount of Tokens to Assign to this Opinion<span
-                    class="required">*</span
-                ></label
-            >
-            <input
-                id="token-amount"
-                type="number"
-                class="input"
-                bind:value={token_amount}
-                min="1"
-                max={spendable_box?.token_amount}
-                step="1"
-            />
-            {#if spendable_box}
-                <p class="help-text">
-                    This amount will be deducted from the unassigned supply
-                    (Available: {spendable_box.token_amount}).
-                </p>
-            {/if}
-            <div class="polarity-buttons">
-                <button
-                    class:selected={!is_negative}
-                    on:click={() => (is_negative = false)}>👍 Positive</button
-                >
-                <button
-                    class:selected={is_negative}
-                    on:click={() => (is_negative = true)}>👎 Negative</button
-                >
+            <p id="object-err" class="text-sm text-negative-text" role="alert">
+                {#if objectTrim && !objectValid}The object must be a 64-character hex proof id.{/if}
+            </p>
+        </div>
+        {#if objectTrim}
+            <div class="nested-block flex flex-wrap items-center gap-2 rounded-md bg-muted p-3 text-sm">
+                <span class="text-muted-foreground">Will be read as</span>
+                {#if proofs.has(objectTrim) || HEX64.test(objectTrim)}
+                    <span class="badge border-pointer/30 bg-pointer-bg text-pointer-text">Proof pointer</span>
+                {:else}
+                    <span class="badge border-border bg-background text-muted-foreground">Free object</span>
+                {/if}
+                <span class="min-w-0"><PointerText value={objectTrim} selfId={selectedProof?.token_id} {proofs} /></span>
             </div>
         {/if}
+    {/if}
 
-        {#if currentStep === 4}
-            <h4>Step 4: Add Content (Optional)</h4>
-            <label for="content-data"
-                >Additional Data (Plain Text or JSON):</label
-            >
+    {#if currentStep === 3}
+        <div class="space-y-1.5">
+            <label class="field-label" for="token-amount">
+                Weight (tokens assigned to this opinion)<span class="ml-1 text-destructive" aria-hidden="true">*</span>
+            </label>
+            <div class="flex gap-2">
+                <Input
+                    id="token-amount"
+                    type="number"
+                    inputmode="numeric"
+                    bind:value={token_amount}
+                    min="1"
+                    max={spendable_box?.token_amount}
+                    step="1"
+                    required
+                    aria-required="true"
+                    aria-describedby="weight-help"
+                />
+                {#if spendable_box}
+                    <Button type="button" variant="outline" class="h-11" on:click={() => (token_amount = spendable_box?.token_amount ?? token_amount)}>Max</Button>
+                {/if}
+            </div>
+            <p id="weight-help" class="help-text">
+                {#if spendable_box}
+                    Free supply: {spendable_box.token_amount.toLocaleString()}.
+                {/if}
+                {#if pct}This is {parseFloat(pct.toFixed(3))}% of the total supply of the proof.{/if}
+            </p>
+            {#if amountValid === false && spendable_box && token_amount > spendable_box.token_amount}
+                <p class="text-sm text-negative-text" role="alert">The weight cannot exceed the free supply.</p>
+            {/if}
+        </div>
+        <div class="space-y-1.5">
+            <span class="field-label" id="polarity-label">Polarity</span>
+            <div role="radiogroup" aria-labelledby="polarity-label" class="grid gap-2 sm:grid-cols-2">
+                <button
+                    type="button"
+                    role="radio"
+                    aria-checked={!is_negative}
+                    class="flex min-h-11 items-center gap-2 rounded-[var(--radius)] border p-3 text-left text-sm {!is_negative ? 'border-primary bg-primary/10' : 'bg-card hover:border-muted-foreground/40'}"
+                    on:click={() => (is_negative = false)}
+                >
+                    <ThumbsUp class="h-4 w-4 shrink-0 text-positive-text" aria-hidden="true" />
+                    <span><strong class="block">Positive</strong><span class="text-muted-foreground">Supports the object</span></span>
+                </button>
+                <button
+                    type="button"
+                    role="radio"
+                    aria-checked={is_negative}
+                    class="flex min-h-11 items-center gap-2 rounded-[var(--radius)] border p-3 text-left text-sm {is_negative ? 'border-primary bg-primary/10' : 'bg-card hover:border-muted-foreground/40'}"
+                    on:click={() => (is_negative = true)}
+                >
+                    <ThumbsDown class="h-4 w-4 shrink-0 text-negative-text" aria-hidden="true" />
+                    <span><strong class="block">Negative</strong><span class="text-muted-foreground">Opposes the object</span></span>
+                </button>
+            </div>
+        </div>
+    {/if}
+
+    {#if currentStep === 4}
+        <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+                <label class="field-label" for="content-data">Content (plain text or JSON)</label>
+                {#if contentKind}<span class="badge border-border bg-muted text-muted-foreground">{contentKind}</span>{/if}
+            </div>
             <textarea
                 id="content-data"
-                class="input"
-                rows="15"
+                class="min-h-[10rem] w-full resize-y rounded-md border border-input bg-background p-3 font-mono text-base sm:text-sm"
+                rows="8"
+                spellcheck="false"
                 bind:value={contentString}
+                aria-describedby="content-help"
                 placeholder="Enter plain text or a valid JSON object..."
             />
-        {/if}
+            <p id="content-help" class="help-text">Optional. The content goes inside the opinion (R9).</p>
+        </div>
+    {/if}
 
-        {#if currentStep === 5}
-            <h4>Step 5: Options</h4>
-            <div class="form-check">
-                <input
-                    type="checkbox"
-                    class="form-check-input"
-                    id="lock-checkbox"
-                    bind:checked={is_locked}
-                />
-                <label for="lock-checkbox" class="form-check-label"
-                    >Lock this new opinion (make it immutable)</label
-                >
-            </div>
-        {/if}
-
-        {#if currentStep === 6}
-            <h4>Step 6: Summary and Submit</h4>
-            <div class="summary">
-                <p>
-                    <strong>Updating Proof:</strong>
-                    <span
-                        >{selectedProof?.types
-                            .map((t) => t.name)
-                            .join(", ") ?? "Unknown"} ({selectedProof?.token_id.substring(
-                            0,
-                            10,
-                        )}...)</span
-                    >
-                </p>
-                <p>
-                    <strong>New Pointer:</strong>
-                    <span>{object_to_assign}</span>
-                </p>
-                <p>
-                    <strong>Opinion:</strong>
-                    {is_negative ? "Negative" : "Positive"} ({token_amount.toLocaleString()}
-                    tokens)
-                </p>
-                <p>
-                    <strong>Content:</strong>
-                    <span>{contentString || "Not provided"}</span>
-                </p>
-                <p>
-                    <strong>New Opinion will be locked:</strong>
-                    {is_locked ? "Yes" : "No"}
-                </p>
-            </div>
-            {#if isLoading}
-                <div class="feedback loading">
-                    Sending transaction... Please check your wallet.
+    {#if currentStep === 5}
+        <div class="card-surface space-y-3">
+            <div class="flex items-start justify-between gap-3">
+                <div class="space-y-1">
+                    <label class="field-label" for="lock-switch">Lock this opinion</label>
+                    <p id="lock-help" class="help-text">
+                        Locked: nobody, not even you, can unlock this opinion, change its mode or flip its polarity.
+                        Unlocked: you can still change them.
+                    </p>
                 </div>
-            {:else if successMessage}
-                <div class="feedback success">{successMessage}</div>
-            {:else if errorMessage}
-                <div class="feedback error">{errorMessage}</div>
-            {/if}
-            <button
-                class="submit-button"
-                on:click={handleSubmit}
-                disabled={isLoading || !!successMessage}
-            >
-                Sign and Update Proof
-            </button>
+                <button
+                    id="lock-switch"
+                    type="button"
+                    role="switch"
+                    aria-checked={is_locked}
+                    aria-describedby="lock-help"
+                    class="relative mt-1 inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors before:absolute before:-inset-2 before:content-[''] {is_locked ? 'border-primary bg-primary' : 'bg-muted'}"
+                    on:click={() => (is_locked = !is_locked)}
+                >
+                    <span class="inline-block h-5 w-5 rounded-full bg-background shadow transition-transform {is_locked ? 'translate-x-6' : 'translate-x-1'}"></span>
+                </button>
+            </div>
+            <LockBadge locked={is_locked} />
+        </div>
+        {#if is_locked}
+            <Callout tone="warning">Locking is permanent. Check everything before you sign.</Callout>
         {/if}
-    </div>
+    {/if}
 
-    <div class="wizard-nav">
-        <button on:click={prevStep} disabled={currentStep === 1}
-            >&larr; Previous</button
-        >
-        <button
-            on:click={nextStep}
-            disabled={currentStep === totalSteps ||
-                !proof_to_update_id ||
-                !spendable_box}>Next &rarr;</button
-        >
-    </div>
-</div>
+    {#if currentStep === 6}
+        <dl class="card-surface grid gap-3 text-sm sm:grid-cols-[9rem_1fr]">
+            <dt class="text-muted-foreground">Proof</dt>
+            <dd class="min-w-0 space-y-1">
+                {#if selectedProof}<DigestText value={selectedProof.token_id} />{/if}
+            </dd>
+            <dt class="text-muted-foreground">Type used</dt>
+            <dd>{#if usedType}<TypeChip type={usedType} />{/if}</dd>
+            <dt class="text-muted-foreground">Object</dt>
+            <dd class="min-w-0"><PointerText value={objectTrim} selfId={selectedProof?.token_id} {proofs} /></dd>
+            <dt class="text-muted-foreground">Polarity</dt>
+            <dd><PolarityBadge positive={!is_negative} /></dd>
+            <dt class="text-muted-foreground">Weight</dt>
+            <dd class="font-medium">{Number(token_amount).toLocaleString()} tokens{pct ? ` (${parseFloat(pct.toFixed(3))}%)` : ""}</dd>
+            <dt class="text-muted-foreground">Content</dt>
+            <dd class="min-w-0">
+                {#if contentString}
+                    <span class="badge mr-1 border-border bg-muted text-muted-foreground">{contentKind}</span>
+                    <span class="block max-h-32 overflow-auto whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">{contentString}</span>
+                {:else}<span class="text-muted-foreground">None</span>{/if}
+            </dd>
+            <dt class="text-muted-foreground">Lock</dt>
+            <dd><LockBadge locked={is_locked} /></dd>
+        </dl>
+    {/if}
 
-<style>
-    .error-text {
-        color: #ff8a8a !important;
-    }
-    .wizard-container {
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        flex-grow: 1;
-    }
-
-    .wizard-header {
-        text-align: center;
-        padding-bottom: 1.5rem;
-        margin-bottom: 2rem;
-        border-bottom: 1px solid hsl(var(--border));
-        flex-shrink: 0;
-    }
-
-    h2 {
-        color: var(--amber-text);
-        margin: 0 0 1.5rem 0;
-    }
-    h4 {
-        text-align: center;
-        color: hsl(var(--foreground));
-        font-size: 1.2rem;
-        font-weight: 500;
-    }
-
-    .progress-bar {
-        width: 100%;
-        background-color: hsl(var(--muted));
-        border-radius: 5px;
-        height: 10px;
-    }
-    .progress-bar-fill {
-        height: 100%;
-        background-color: #fbbf24;
-        border-radius: 5px;
-        transition: width 0.3s;
-    }
-
-    .step-content {
-        flex-grow: 1;
-        overflow-y: auto;
-        padding: 0 0.5rem;
-    }
-
-    .input,
-    select,
-    label {
-        display: block;
-        width: 100%;
-        box-sizing: border-box;
-    }
-    label {
-        margin-bottom: 0.25rem;
-        font-weight: bold;
-        color: hsl(var(--muted-foreground));
-    }
-    .input,
-    select {
-        padding: 0.75rem;
-        background: hsl(var(--muted));
-        border: 1px solid hsl(var(--input));
-        border-radius: 6px;
-        color: hsl(var(--foreground));
-        font-family: inherit;
-        font-size: 1rem;
-    }
-    select:disabled {
-        background-color: hsl(var(--muted) / 0.5);
-        cursor: not-allowed;
-    }
-    .help-text {
-        font-size: 0.9rem;
-        color: hsl(var(--muted-foreground));
-        margin-top: 0.75rem;
-        border-left: 3px solid #fbbf24;
-        padding-left: 1rem;
-    }
-    .polarity-buttons {
-        display: flex;
-        gap: 1rem;
-        margin: 1rem 0;
-    }
-    .polarity-buttons button {
-        flex-grow: 1;
-        padding: 1rem;
-        background: hsl(var(--muted));
-        border: 2px solid hsl(var(--input));
-        color: hsl(var(--foreground));
-        border-radius: 6px;
-        cursor: pointer;
-        transition: border-color 0.2s;
-    }
-    .polarity-buttons button.selected {
-        border-color: #fbbf24;
-    }
-    .summary {
-        background: hsl(var(--muted));
-        padding: 1rem;
-        border-radius: 8px;
-        margin-bottom: 1.5rem;
-        word-break: break-all;
-        max-height: 250px;
-        overflow-y: auto;
-    }
-    .summary p {
-        margin: 0.5rem 0;
-        color: hsl(var(--muted-foreground));
-    }
-    .summary span {
-        color: hsl(var(--foreground));
-        font-family: monospace;
-        white-space: pre-wrap;
-    }
-    .feedback {
-        padding: 1rem;
-        border-radius: 6px;
-        margin: 1rem 0;
-        text-align: center;
-        color: white;
-    }
-    .feedback.loading {
-        background-color: rgba(59, 89, 152, 0.8);
-    }
-    .feedback.success {
-        background-color: rgba(76, 175, 80, 0.8);
-    }
-    .feedback.error {
-        background-color: rgba(244, 67, 54, 0.8);
-    }
-
-    .wizard-nav {
-        display: flex;
-        justify-content: space-between;
-        margin-top: 2rem;
-        border-top: 1px solid hsl(var(--border));
-        padding-top: 1.5rem;
-        flex-shrink: 0;
-    }
-    .wizard-nav button,
-    .submit-button {
-        padding: 0.75rem 1.5rem;
-        border: none;
-        color: hsl(var(--primary-foreground));
-        background: #fbbf24;
-        border-radius: 6px;
-        cursor: pointer;
-        font-weight: bold;
-    }
-    .wizard-nav button:disabled,
-    .submit-button:disabled {
-        background-color: hsl(var(--muted));
-        color: hsl(var(--muted-foreground));
-        cursor: not-allowed;
-    }
-
-    .form-check {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        margin-top: 1rem;
-    }
-    .form-check-input {
-        width: 1.25em;
-        height: 1.25em;
-    }
-    .required {
-        color: #ff8a8a;
-        margin-left: 4px;
-    }
-</style>
+    <svelte:fragment slot="final">
+        {#if currentStep === totalSteps}
+            {#if isLoading}
+                <Callout tone="info">Sending transaction... Please check your wallet.</Callout>
+            {:else if successMessage}
+                <Callout tone="success" title={successMessage}>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        Transaction ID <DigestText value={lastTx} head={10} tail={8} />
+                    </div>
+                    <p>It can take a few blocks to show up in the explorer.</p>
+                </Callout>
+                <div class="flex flex-wrap gap-2">
+                    <Button type="button" on:click={() => currentPage.set("profile")}>View my profile</Button>
+                    <Button type="button" variant="outline" on:click={reset}>Add another opinion</Button>
+                </div>
+            {:else}
+                {#if errorMessage}<Callout tone="danger">{errorMessage}</Callout>{/if}
+                <Button type="submit" class="w-full sm:w-auto">Sign and update proof</Button>
+            {/if}
+        {/if}
+    </svelte:fragment>
+</WizardShell>

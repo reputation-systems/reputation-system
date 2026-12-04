@@ -1,5 +1,11 @@
 <script lang="ts">
     import { explorer_uri as defaultExplorerUri } from "$lib/envs";
+    import { types } from "$lib/store";
+    import { currentPage } from "../../routes/navigation";
+    import { PageShell, PageHeader, DigestText } from "$lib/components/ui/descriptor";
+    import { Button } from "$lib/components/ui/button/index.js";
+    import { Input } from "$lib/components/ui/input/index.js";
+    import Lock from "lucide-svelte/icons/lock";
 
     export let address: string;
     export let network: string;
@@ -7,338 +13,143 @@
     export let fetchAll: boolean;
     export let computeDeepLevel: number;
 
-    let copyButtonText = "Copy";
     let draftExplorerUri = "";
     let syncedExplorerUri = "";
-    function copyAddress() {
-        const textToCopy = address;
-        if (!textToCopy) return;
-
-        const textArea = document.createElement("textarea");
-        textArea.style.position = "fixed";
-        textArea.style.opacity = "0";
-        textArea.value = textToCopy;
-        document.body.appendChild(textArea);
-        textArea.select();
-        try {
-            document.execCommand("copy");
-            copyButtonText = "Copied!";
-        } catch (err) {
-            console.error("Fallback: Oops, unable to copy", err);
-            copyButtonText = "Failed!";
-        }
-        document.body.removeChild(textArea);
-
-        setTimeout(() => {
-            copyButtonText = "Copy";
-        }, 2000);
-    }
+    let applied = false;
 
     function resetExplorerUri() {
         draftExplorerUri = defaultExplorerUri;
+        applied = false;
     }
 
     function applyExplorerUri() {
+        if (!uriValid || !uriChanged) return;
         explorerUri = draftExplorerUri.trim() || defaultExplorerUri;
+        applied = true;
     }
 
     $: if (explorerUri !== syncedExplorerUri) {
         draftExplorerUri = explorerUri;
         syncedExplorerUri = explorerUri;
     }
+
+    $: draftTrim = draftExplorerUri.trim();
+    $: uriValid = (() => {
+        if (!draftTrim) return true; // empty = default
+        try {
+            const u = new URL(draftTrim);
+            return u.protocol === "https:" || u.protocol === "http:";
+        } catch (_) {
+            return false;
+        }
+    })();
+    $: uriChanged = (draftTrim || defaultExplorerUri) !== explorerUri;
+    $: if (uriChanged) applied = false;
+    $: typeCount = $types?.size ?? 0;
 </script>
 
-<div class="settings-container">
-    <div class="settings-box">
-        <div class="header">
-            <h2 class="settings-title">Settings</h2>
-            <p class="settings-description">
-                Manage network settings and application preferences.
+<PageShell width="default">
+    <PageHeader title="Settings" subtitle="Network, explorer and data preferences. They are kept in this browser." />
+
+    <section class="card-surface space-y-5" aria-labelledby="net-title">
+        <h2 id="net-title" class="section-title">Network</h2>
+
+        <div class="space-y-1.5">
+            <span class="field-label" id="address-label">Your address</span>
+            {#if address}
+                <div class="flex flex-wrap items-center gap-1.5" aria-labelledby="address-label">
+                    <DigestText value={address} head={14} tail={10} />
+                </div>
+            {:else}
+                <p class="help-text">No wallet connected.</p>
+            {/if}
+            <p class="help-text">The address of the connected wallet.</p>
+        </div>
+
+        <div class="space-y-1.5">
+            <span class="field-label">Network</span>
+            <p class="flex items-center gap-2 text-sm">
+                <Lock class="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                {network === "ergo" ? "Ergo Mainnet" : network}
             </p>
+            <p class="help-text">Fixed. Only Ergo Mainnet is supported.</p>
         </div>
 
-        <div class="settings-section">
-            <h3 class="section-title">Network Configuration</h3>
-            <div class="setting-item">
-                <label for="address-display">Your Address</label>
-                <div class="input-group">
-                    <input
-                        id="address-display"
-                        type="text"
-                        readonly
-                        value={address}
-                        title={address}
-                    />
-                    <button class="copy-button" on:click={copyAddress}
-                        >{copyButtonText}</button
-                    >
-                </div>
+        <form class="space-y-1.5" on:submit|preventDefault={applyExplorerUri} novalidate>
+            <label class="field-label" for="explorer-uri-input">Explorer URL</label>
+            <Input
+                id="explorer-uri-input"
+                type="url"
+                class="font-mono"
+                bind:value={draftExplorerUri}
+                placeholder={defaultExplorerUri}
+                spellcheck="false"
+                autocomplete="off"
+                aria-invalid={uriValid ? undefined : "true"}
+                aria-describedby="explorer-help explorer-msg"
+            />
+            <p id="explorer-help" class="help-text">The Ergo explorer API the app reads proofs from. Empty uses the default.</p>
+            <p id="explorer-msg" class="text-sm" role={uriValid ? "status" : "alert"}>
+                {#if !uriValid}
+                    <span class="text-negative-text">Enter a valid http(s) URL.</span>
+                {:else if applied}
+                    <span class="text-positive-text">Applied. Proofs are reloaded.</span>
+                {/if}
+            </p>
+            <div class="flex flex-wrap gap-2 pt-1">
+                <Button type="button" variant="outline" on:click={resetExplorerUri}>Reset default</Button>
+                <Button type="submit" disabled={!uriValid || !uriChanged}>Apply</Button>
             </div>
-            <div class="setting-item">
-                <label for="network-select">Current Network</label>
-                <div class="input-group">
-                    <select id="network-select" disabled bind:value={network}>
-                        <option value={"ergo"}>Ergo Mainnet</option>
-                    </select>
-                </div>
+        </form>
+    </section>
+
+    <section class="card-surface space-y-5" aria-labelledby="data-title">
+        <h2 id="data-title" class="section-title">Data and performance</h2>
+
+        <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0 space-y-1">
+                <label class="field-label" for="fetch-all-check">Fetch all network proofs</label>
+                <p id="fetch-all-help" class="help-text">Load every proof of the network on startup. It can be slow.</p>
             </div>
-            <div class="setting-item setting-item-stacked">
-                <label for="explorer-uri-input">Explorer URI</label>
-                <div class="stacked-control">
-                    <input
-                        id="explorer-uri-input"
-                        type="text"
-                        bind:value={draftExplorerUri}
-                        placeholder={defaultExplorerUri}
-                        spellcheck="false"
-                    />
-                    <div class="button-row">
-                        <button
-                            class="secondary-button"
-                            type="button"
-                            on:click={resetExplorerUri}>Reset default</button
-                        >
-                        <button
-                            class="primary-button"
-                            type="button"
-                            on:click={applyExplorerUri}>Apply</button
-                        >
-                    </div>
-                </div>
-            </div>
+            <button
+                id="fetch-all-check"
+                type="button"
+                role="switch"
+                aria-checked={fetchAll}
+                aria-describedby="fetch-all-help"
+                class="relative mt-1 inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors before:absolute before:-inset-2 before:content-[''] {fetchAll ? 'border-primary bg-primary' : 'bg-muted'}"
+                on:click={() => (fetchAll = !fetchAll)}
+            >
+                <span class="inline-block h-5 w-5 rounded-full bg-background shadow transition-transform {fetchAll ? 'translate-x-6' : 'translate-x-1'}"></span>
+            </button>
         </div>
 
-        <div class="settings-section">
-            <h3 class="section-title">Data & Performance</h3>
-
-            <div class="setting-item">
-                <label
-                    for="fetch-all-check"
-                    title="Load all proofs from the entire network on startup. May be slow."
-                >
-                    Fetch all network proofs
-                </label>
-                <label class="switch">
-                    <input
-                        id="fetch-all-check"
-                        type="checkbox"
-                        bind:checked={fetchAll}
-                    />
-                    <span class="slider"></span>
-                </label>
+        <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0 space-y-1">
+                <label class="field-label" for="deep-level-input">Graph compute depth</label>
+                <p id="deep-help" class="help-text">How many levels (0 to 10) the graph calculation follows. Higher is more accurate but slower.</p>
             </div>
-            <div class="setting-item">
-                <label
-                    for="deep-level-input"
-                    title="Sets how many levels deep the graph calculation will go. Higher values are more accurate but slower."
-                >
-                    Graph Compute Depth
-                </label>
-                <input
-                    id="deep-level-input"
-                    class="number-input"
-                    type="number"
-                    min="0"
-                    max="10"
-                    bind:value={computeDeepLevel}
-                />
-            </div>
+            <Input
+                id="deep-level-input"
+                class="w-20 shrink-0"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="10"
+                bind:value={computeDeepLevel}
+                aria-describedby="deep-help"
+            />
         </div>
-    </div>
-</div>
+    </section>
 
-<style>
-    .settings-container {
-        display: flex;
-        justify-content: center;
-        padding: 2rem 1rem;
-    }
-    .settings-box {
-        width: 100%;
-        max-width: 700px;
-        padding: 2rem;
-        border-radius: 12px;
-        background-color: hsl(var(--card));
-        border: 1px solid hsl(var(--border));
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
-    }
-    .header {
-        text-align: center;
-        margin-bottom: 2rem;
-        border-bottom: 1px solid hsl(var(--border));
-        padding-bottom: 1.5rem;
-    }
-    .settings-title {
-        font-size: 2rem;
-        margin: 0 0 0.5rem 0;
-        color: var(--amber-text);
-        font-weight: 600;
-    }
-    .settings-description {
-        margin: 0;
-        color: hsl(var(--muted-foreground));
-        font-size: 1rem;
-    }
-    .settings-section {
-        margin-bottom: 2.5rem;
-    }
-    .settings-section:last-child {
-        margin-bottom: 0;
-    }
-    .setting-item {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        align-items: center;
-        gap: 1.5rem;
-        padding: 1rem 0;
-        border-bottom: 1px solid hsl(var(--border));
-    }
-    .setting-item-stacked {
-        grid-template-columns: 1fr;
-        align-items: stretch;
-    }
-    .settings-section .setting-item:last-child {
-        border-bottom: none;
-    }
-    .setting-item label {
-        color: hsl(var(--foreground));
-    }
-    .setting-item input[type="text"],
-    .setting-item select,
-    .setting-item .number-input {
-        padding: 0.75rem;
-        font-size: 0.9rem;
-        border: 1px solid hsl(var(--input));
-        background-color: hsl(var(--muted));
-        color: hsl(var(--foreground));
-        width: 100%;
-        border-radius: 6px;
-        box-sizing: border-box;
-    }
-    .copy-button {
-        padding: 0.75rem 1rem;
-        border: 1px solid #fbbf24;
-        border-left: none;
-        background-color: #fbbf24;
-        color: hsl(var(--primary-foreground));
-        border-top-right-radius: 6px;
-        border-bottom-right-radius: 6px;
-        cursor: pointer;
-        font-weight: bold;
-        transition:
-            background-color 0.2s,
-            border-color 0.2s;
-    }
-    .copy-button:hover {
-        background-color: #fde047;
-        border-color: #fde047;
-    }
-    .input-group {
-        display: flex;
-        width: 100%;
-    }
-    .stacked-control {
-        display: flex;
-        gap: 0.75rem;
-        align-items: center;
-    }
-    .stacked-control input {
-        flex: 1;
-    }
-    .button-row {
-        display: flex;
-        gap: 0.75rem;
-    }
-    .input-group input[type="text"] {
-        border-top-right-radius: 0;
-        border-bottom-right-radius: 0;
-    }
-    .secondary-button {
-        padding: 0.75rem 1rem;
-        border: 1px solid hsl(var(--input));
-        background-color: hsl(var(--muted));
-        color: hsl(var(--foreground));
-        border-radius: 6px;
-        cursor: pointer;
-        white-space: nowrap;
-        transition:
-            border-color 0.2s,
-            background-color 0.2s;
-    }
-    .secondary-button:hover {
-        background-color: hsl(var(--accent) / 0.1);
-        border-color: hsl(var(--muted-foreground));
-    }
-    .primary-button {
-        padding: 0.75rem 1rem;
-        border: 1px solid #fbbf24;
-        background-color: #fbbf24;
-        color: hsl(var(--primary-foreground));
-        border-radius: 6px;
-        cursor: pointer;
-        font-weight: 700;
-        white-space: nowrap;
-        transition:
-            background-color 0.2s,
-            border-color 0.2s;
-    }
-    .primary-button:hover {
-        background-color: #fde047;
-        border-color: #fde047;
-    }
-    .switch {
-        position: relative;
-        display: inline-block;
-        width: 48px;
-        height: 26px;
-    }
-    .switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-    }
-    .slider {
-        position: absolute;
-        cursor: pointer;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-color: hsl(var(--input));
-        transition: 0.3s;
-        border-radius: 26px;
-    }
-    .slider:before {
-        position: absolute;
-        content: "";
-        height: 20px;
-        width: 20px;
-        left: 3px;
-        bottom: 3px;
-        background-color: white;
-        transition: 0.3s;
-        border-radius: 50%;
-    }
-    input:checked + .slider {
-        background-color: #fbbf24;
-    }
-    input:focus + .slider {
-        box-shadow: 0 0 2px #fbbf24;
-    }
-    input:checked + .slider:before {
-        transform: translateX(22px);
-    }
-    @media (max-width: 640px) {
-        .setting-item {
-            grid-template-columns: 1fr;
-            align-items: stretch;
-        }
-        .stacked-control {
-            flex-direction: column;
-            align-items: stretch;
-        }
-        .button-row {
-            flex-direction: column;
-        }
-    }
-</style>
+    <section class="card-surface space-y-3" aria-labelledby="types-title">
+        <h2 id="types-title" class="section-title">Types</h2>
+        <p class="text-sm">
+            <strong>{typeCount}</strong> type{typeCount === 1 ? "" : "s"} known in this browser.
+        </p>
+        <p class="help-text">
+            Types are descriptors stored in this browser. They need no deployment and no token.
+        </p>
+        <Button type="button" variant="outline" on:click={() => currentPage.set("types")}>Manage descriptors</Button>
+    </section>
+</PageShell>

@@ -2,7 +2,27 @@
     import { createEventDispatcher } from "svelte";
     import { updateReputationProofList } from "$lib/fetch";
     import { explorer_uri } from "$lib/store";
-    import { type ReputationProof, type OpinionType } from "$lib/ReputationProof";
+    import type { ReputationProof, OpinionType } from "$lib/ReputationProof";
+    import {
+        PageShell,
+        PageHeader,
+        SegmentedTabs,
+        TypeChip,
+        DigestText,
+        PolarityBadge,
+        LockBadge,
+        PointerText,
+        ContentView,
+        EmptyState,
+        Callout,
+    } from "$lib/components/ui/descriptor";
+    import { Button } from "$lib/components/ui/button/index.js";
+    import { Input } from "$lib/components/ui/input/index.js";
+    import SearchIcon from "lucide-svelte/icons/search";
+    import X from "lucide-svelte/icons/x";
+    import ChevronDown from "lucide-svelte/icons/chevron-down";
+    import Network from "lucide-svelte/icons/network";
+    import Loader from "lucide-svelte/icons/loader-circle";
 
     export let types: Map<string, OpinionType>;
     export let connected: boolean;
@@ -29,7 +49,7 @@
         isLoading = true;
         hasSearched = true;
         error = "";
-        results.clear();
+        results = new Map();
         expandedDetails.clear(); // Limpiar detalles al realizar una nueva búsqueda
 
         try {
@@ -108,7 +128,7 @@
     function clear() {
         textInput = "";
         selectedTypeId = "";
-        results.clear();
+        results = new Map();
         error = "";
         hasSearched = false;
         expandedDetails.clear();
@@ -126,184 +146,174 @@
     // Helper for dynamic messages
     $: currentQuery =
         searchMode === "text" ? textInput : types.get(selectedTypeId)?.name;
+    $: typeList = Array.from(types.values());
+    $: modeItems = [
+        { id: "text", label: "Text", sub: "Object or content" },
+        { id: "type", label: "Type", sub: "Browse by descriptor" },
+    ];
+    $: hasQuery = searchMode === "text" ? !!textInput : !!selectedTypeId;
+    function pct(b: { token_amount: number }, total: number) {
+        return total > 0 ? parseFloat(((b.token_amount / total) * 100).toFixed(3)) : 0;
+    }
 </script>
 
-<div class="search-container">
-    <div class="search-box">
-        <h2 class="search-title">Search Reputation</h2>
-        <p class="search-description">
-            Find proofs by text/ID, or browse all proofs of a specific type.
-        </p>
-        <form class="search-form" on:submit|preventDefault={performSearch}>
-            <div class="search-mode-selector">
-                <select
-                    bind:value={searchMode}
-                    class="search-input mode-select"
-                    title="Select search mode"
-                >
-                    <option value="text">By Text/ID</option>
-                    <option value="type">By Proof Type</option>
-                </select>
-            </div>
+<PageShell width="default">
+    <PageHeader
+        title="Search"
+        subtitle="Find proofs by the object or content of their opinions, or browse all proofs of one type."
+    />
 
-            <div class="search-input-area">
-                {#if searchMode === "text"}
-                    <input
-                        class="search-input"
+    <div class="card-surface space-y-4">
+        <SegmentedTabs
+            items={modeItems}
+            value={searchMode}
+            label="Search mode"
+            on:change={(e) => (searchMode = e.detail === "type" ? "type" : "text")}
+        />
+        <form class="space-y-3" on:submit|preventDefault={performSearch} role="search" aria-labelledby="tab-{searchMode}">
+            {#if searchMode === "text"}
+                <div class="space-y-1.5">
+                    <label class="field-label" for="search-text">Text to find</label>
+                    <Input
+                        id="search-text"
                         bind:value={textInput}
-                        placeholder="Address, token ID, transaction hash..."
+                        placeholder="Proof id, object, or text in the content"
                         disabled={isLoading}
+                        spellcheck="false"
+                        autocomplete="off"
+                        aria-describedby="search-help"
                     />
-                {:else}
+                    <p id="search-help" class="help-text">Searches the object (R5) and the content (R9) of the opinions.</p>
+                </div>
+            {:else}
+                <div class="space-y-1.5">
+                    <label class="field-label" for="search-type">Type</label>
                     <select
-                        class="search-input"
+                        id="search-type"
+                        class="h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:text-sm"
                         bind:value={selectedTypeId}
                         disabled={isLoading}
                         required
+                        aria-describedby="search-help"
                     >
-                        <option value="" disabled>
-                            -- Select a proof type --
-                        </option>
-                        {#each Array.from(types.values()) as type (type.id)}
-                            <option value={type.id}>
-                                {type.name}
-                            </option>
+                        <option value="" disabled>Select a type</option>
+                        {#each typeList as type (type.id)}
+                            <option value={type.id}>{type.name} - {type.id.slice(0, 8)}</option>
                         {/each}
                     </select>
+                    <p id="search-help" class="help-text">
+                        {#if typeList.length === 0}
+                            No types are known in this browser. Add a descriptor in Types first.
+                        {:else}
+                            Lists every proof that has opinions of this type.
+                        {/if}
+                    </p>
+                </div>
+            {/if}
+            <div class="flex flex-wrap gap-2">
+                <Button type="submit" class="flex-1 sm:flex-none" disabled={isLoading || !hasQuery}>
+                    <SearchIcon class="mr-1.5 h-4 w-4" aria-hidden="true" /> Search
+                </Button>
+                {#if hasQuery && !isLoading}
+                    <Button type="button" variant="outline" aria-label="Clear search" on:click={clear}>
+                        <X class="mr-1.5 h-4 w-4" aria-hidden="true" /> Clear
+                    </Button>
                 {/if}
             </div>
-
-            <button class="search-button" type="submit" disabled={isLoading}
-                >Search</button
-            >
-            {#if (textInput || selectedTypeId) && !isLoading}
-                <button class="clear-button" type="button" on:click={clear}
-                    >❌</button
-                >
-            {/if}
         </form>
     </div>
 
-    <div class="results-area">
+    <div class="space-y-4">
         {#if isLoading}
-            <div class="loader"></div>
-            <p>Searching on-chain data...</p>
+            <div role="status" aria-live="polite" class="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                <Loader class="h-4 w-4 animate-spin" aria-hidden="true" /> Searching on-chain data...
+            </div>
         {:else if error}
-            <p class="error-message">{error}</p>
+            <Callout tone="danger">{error}</Callout>
         {:else if results.size > 0}
-            <h3 class="results-title">Search Results ({results.size})</h3>
-            <ul class="results-list">
+            <h2 class="section-title" aria-live="polite">Results ({results.size})</h2>
+            <ul class="space-y-3">
                 {#each Array.from(results.values()) as result (result.token_id)}
-                    <li class="result-item">
-                        <div class="result-main-info">
-                            <div class="result-info">
-                                <div class="result-types">
-                                    {#if result.types && result.types.length > 0}
-                                        {#each result.types as type}
-                                            <span class="result-type"
-                                                >{type.name}</span
-                                            >
-                                        {/each}
-                                    {:else}
-                                        <span class="result-type"
-                                            >Reputation Proof</span
-                                        >
-                                    {/if}
-                                </div>
-                                <span class="result-id" title={result.token_id}>
-                                    {result.token_id}
-                                </span>
-                                <span class="result-snippet">
-                                    Total amount: {result.total_amount}
-                                </span>
+                    {@const open = expandedDetails.has(result.token_id)}
+                    <li class="card-surface space-y-3">
+                        <div class="space-y-2">
+                            <div class="flex flex-wrap gap-x-3 gap-y-1">
+                                {#each result.types ?? [] as type (type.id)}
+                                    <TypeChip {type} />
+                                {:else}
+                                    <span class="text-sm text-muted-foreground">No type known for this proof</span>
+                                {/each}
                             </div>
-                            <div class="result-actions">
-                                <button
-                                    class="details-button"
-                                    on:click={() =>
-                                        toggleDetails(result.token_id)}
-                                >
-                                    {#if expandedDetails.has(result.token_id)}Hide
-                                        Details{:else}Details{/if}
-                                </button>
-                                <button
-                                    class="view-graph-button"
-                                    on:click={() => viewInGraph(result)}
-                                >
-                                    View in graph
-                                </button>
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                                <span class="flex items-center gap-1.5">Proof id <DigestText value={result.token_id} head={10} tail={8} /></span>
+                                <span>Total supply <strong class="text-foreground">{result.total_amount.toLocaleString()}</strong></span>
                             </div>
                         </div>
+                        <div class="flex gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                class="flex-1 sm:flex-none"
+                                aria-expanded={open}
+                                aria-controls={`details-${result.token_id}`}
+                                on:click={() => toggleDetails(result.token_id)}
+                            >
+                                <ChevronDown class="mr-1.5 h-4 w-4 transition-transform {open ? 'rotate-180' : ''}" aria-hidden="true" />
+                                {open ? "Hide details" : "Details"}
+                            </Button>
+                            <Button type="button" size="sm" variant="outline" class="flex-1 sm:flex-none" on:click={() => viewInGraph(result)}>
+                                <Network class="mr-1.5 h-4 w-4" aria-hidden="true" /> Open graph
+                            </Button>
+                        </div>
 
-                        {#if expandedDetails.has(result.token_id)}
-                            <div class="result-details">
+                        {#if open}
+                            <div id={`details-${result.token_id}`} class="space-y-3 border-t pt-3">
                                 {#if result.data && Object.keys(result.data).length > 0}
-                                    <h3>Proof Data (R9)</h3>
-                                    <pre><code
-                                            >{JSON.stringify(
-                                                result.data,
-                                                null,
-                                                2,
-                                            )}</code
-                                        ></pre>
+                                    <div class="space-y-1">
+                                        <h3 class="section-title">Proof data (R9)</h3>
+                                        <ContentView content={result.data} />
+                                    </div>
                                 {/if}
 
                                 {#if result.current_boxes && result.current_boxes.length > 0}
-                                    <h3>Boxes</h3>
-                                    <div class="table-container">
-                                        <table>
-                                            <thead>
-                                                <tr>
-                                                    <th>Box ID</th>
-                                                    <th>Proportion</th>
-                                                    <th>Negative</th>
-                                                    <th>Locked</th>
-                                                    <th>Object Type</th>
-                                                    <th>Object Value</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {#each result.current_boxes as b}
-                                                    <tr>
-                                                        <td
-                                                            class="td-breakable"
-                                                            title={b.box_id}
-                                                            >{b.box_id}</td
-                                                        >
-                                                        <td
-                                                            >{parseFloat(
-                                                                Number(
-                                                                    (b.token_amount /
-                                                                        result.total_amount) *
-                                                                        100,
-                                                                ).toFixed(3),
-                                                            )}%</td
-                                                        >
-                                                        <td
-                                                            >{b.polarization
-                                                                ? "No"
-                                                                : "Yes"}</td
-                                                        >
-                                                        <td
-                                                            >{b.is_locked
-                                                                ? "Yes"
-                                                                : "No"}</td
-                                                        >
-                                                        <td
-                                                            >{b.type.name ??
-                                                                "N/A"}</td
-                                                        >
-                                                        <td
-                                                            class="td-breakable"
-                                                            title={b.object_pointer}
-                                                            >{b.object_pointer ??
-                                                                ""}</td
-                                                        >
-                                                    </tr>
-                                                {/each}
-                                            </tbody>
-                                        </table>
-                                    </div>
+                                    <h3 class="section-title">Opinions ({result.current_boxes.length})</h3>
+                                    <ul class="space-y-2">
+                                        {#each result.current_boxes as b (b.box_id)}
+                                            <li class="nested-block space-y-2 rounded-md bg-muted p-3 text-sm">
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <PolarityBadge positive={b.polarization} />
+                                                    <LockBadge locked={b.is_locked} />
+                                                    <span class="text-muted-foreground">
+                                                        Weight <strong class="text-foreground">{pct(b, result.total_amount)}%</strong>
+                                                        of the supply
+                                                    </span>
+                                                </div>
+                                                <dl class="grid gap-x-3 gap-y-2 sm:grid-cols-[6rem_1fr]">
+                                                    <dt class="text-muted-foreground">Box</dt>
+                                                    <dd><DigestText value={b.box_id} /></dd>
+                                                    <dt class="text-muted-foreground">Type</dt>
+                                                    <dd class="min-w-0"><TypeChip type={b.type} /></dd>
+                                                    <dt class="text-muted-foreground">Object</dt>
+                                                    <dd class="min-w-0">
+                                                        {#if b.object_pointer}
+                                                            <PointerText
+                                                                value={b.object_pointer}
+                                                                selfId={result.token_id}
+                                                                on:openProof={(e) => dispatch("searchGraph", { tokenId: e.detail })}
+                                                            />
+                                                        {:else}
+                                                            <span class="text-muted-foreground">None</span>
+                                                        {/if}
+                                                    </dd>
+                                                    <dt class="text-muted-foreground">Content</dt>
+                                                    <dd class="min-w-0">
+                                                        <ContentView content={b.content} mode={b.content_mode} digest={b.content_digest ?? undefined} />
+                                                    </dd>
+                                                </dl>
+                                            </li>
+                                        {/each}
+                                    </ul>
                                 {/if}
                             </div>
                         {/if}
@@ -311,324 +321,23 @@
                 {/each}
             </ul>
         {:else if hasSearched}
-            <div class="no-results-box">
-                <p>No results found for "{currentQuery}".</p>
-                <span class="no-results-hint"
-                    >Please check your selection or try a different query.</span
-                >
-            </div>
+            <EmptyState
+                title={`No results for "${currentQuery ?? ""}"`}
+                description="Only opinions whose formal is known in this browser are read. Check your query, or add the missing descriptor in Types."
+            >
+                <SearchIcon slot="icon" class="h-5 w-5" aria-hidden="true" />
+            </EmptyState>
+        {:else}
+            <EmptyState
+                title="Search the ledger"
+                description="Paste a proof id or some text to find opinions about it, or switch to Type to browse every proof of a descriptor."
+            >
+                <SearchIcon slot="icon" class="h-5 w-5" aria-hidden="true" />
+                <svelte:fragment slot="actions">
+                    <Button type="button" variant="outline" size="sm" on:click={() => (searchMode = "type")}>Browse by type</Button>
+                    <Button type="button" variant="outline" size="sm" on:click={() => { searchMode = "text"; document.getElementById("search-text")?.focus(); }}>Paste a proof id</Button>
+                </svelte:fragment>
+            </EmptyState>
         {/if}
     </div>
-</div>
-
-<style>
-    /* --- ESTILOS GENERALES (SIN CAMBIOS) --- */
-    .search-container {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 2rem 1rem;
-        gap: 2rem;
-    }
-    .search-box {
-        width: 100%;
-        max-width: 1400px;
-        padding: 2rem;
-        border-radius: 12px;
-        background-color: hsl(var(--card));
-        border: 1px solid hsl(var(--border));
-        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.15);
-    }
-    .search-title {
-        font-size: 1.75rem;
-        margin: 0 0 0.5rem 0;
-        text-align: center;
-        color: var(--amber-text);
-    }
-    .search-description {
-        margin: 0 0 1.5rem 0;
-        color: hsl(var(--muted-foreground));
-        font-size: 0.95rem;
-        text-align: center;
-    }
-    .search-form {
-        display: flex;
-        gap: 0.5rem;
-        width: 100%;
-        max-width: 800px;
-        margin: 0 auto;
-        align-items: center;
-    }
-    .search-mode-selector {
-        flex-shrink: 0;
-    }
-    .search-input-area {
-        flex-grow: 1;
-        min-width: 0;
-    }
-    @media (max-width: 639px) {
-        /* Stack the controls so the text field keeps a usable width. */
-        .search-form {
-            flex-direction: column;
-            align-items: stretch;
-        }
-        .search-input.mode-select {
-            width: 100%;
-        }
-    }
-    .search-input {
-        width: 100%;
-        padding: 0.75rem;
-        font-size: 1rem;
-        border-radius: 6px;
-        border: 1px solid hsl(var(--input));
-        background-color: hsl(var(--muted));
-        color: hsl(var(--foreground));
-        transition: border-color 0.2s;
-        box-sizing: border-box;
-    }
-    .search-input.mode-select {
-        width: auto;
-        padding-right: 2rem;
-    }
-    .search-input:disabled {
-        background-color: hsl(var(--muted) / 0.5);
-        cursor: not-allowed;
-    }
-    .search-button,
-    .clear-button {
-        padding: 0.75rem 1.5rem;
-        border: none;
-        border-radius: 6px;
-        font-weight: bold;
-        cursor: pointer;
-        transition: background-color 0.2s;
-        flex-shrink: 0;
-    }
-    .search-button {
-        background-color: #fbbf24;
-        color: hsl(var(--primary-foreground));
-    }
-    .search-button:hover:not(:disabled) {
-        background-color: #fde047;
-    }
-    .search-button:disabled {
-        background-color: hsl(var(--muted));
-        color: hsl(var(--muted-foreground));
-        cursor: not-allowed;
-    }
-    .clear-button {
-        background: none;
-        color: hsl(var(--muted-foreground));
-        padding: 0.75rem;
-        font-size: 0.8rem;
-    }
-    .clear-button:hover {
-        color: hsl(var(--foreground));
-    }
-    .results-area {
-        width: 100%;
-        max-width: 1400px;
-        text-align: center;
-    }
-    .loader {
-        margin: 1rem auto;
-        border: 4px solid hsl(var(--muted));
-        border-top: 4px solid #fbbf24;
-        border-radius: 50%;
-        width: 40px;
-        height: 40px;
-        animation: spin 1s linear infinite;
-    }
-    @keyframes spin {
-        0% {
-            transform: rotate(0deg);
-        }
-        100% {
-            transform: rotate(360deg);
-        }
-    }
-    .results-title {
-        color: hsl(var(--muted-foreground));
-        font-weight: normal;
-        border-bottom: 1px solid hsl(var(--border));
-        padding-bottom: 1rem;
-        margin-bottom: 2rem;
-    }
-    .no-results-box {
-        background-color: hsl(var(--muted));
-        border: 1px solid hsl(var(--border));
-        border-radius: 8px;
-        padding: 2rem;
-        margin-top: 1rem;
-    }
-    .no-results-box p {
-        margin: 0 0 0.5rem 0;
-        font-size: 1.1rem;
-        color: hsl(var(--foreground));
-    }
-    .no-results-box span {
-        color: hsl(var(--muted-foreground));
-    }
-
-    /* --- ESTILOS DE RESULTADOS (MODIFICADOS) --- */
-    .results-list {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-    }
-    .result-item {
-        display: flex;
-        flex-direction: column;
-        background-color: hsl(var(--muted));
-        padding: 1rem;
-        border-radius: 8px;
-        border: 1px solid hsl(var(--border));
-        text-align: left;
-        transition: all 0.2s ease-in-out;
-    }
-    .result-main-info {
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-    }
-    .result-info {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-        flex-grow: 1;
-    }
-    .result-types {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem;
-    }
-    .result-type {
-        font-size: 0.75rem;
-        font-weight: bold;
-        color: var(--amber-text);
-        background-color: rgba(251, 191, 36, 0.1);
-        padding: 2px 8px;
-        border-radius: 4px;
-        align-self: flex-start;
-    }
-    .result-id {
-        font-family: monospace;
-        color: hsl(var(--foreground));
-        word-break: break-all;
-    }
-    .result-snippet {
-        color: hsl(var(--muted-foreground));
-        font-size: 0.9rem;
-    }
-
-    .result-actions {
-        display: flex;
-        gap: 0.5rem;
-        align-items: center;
-    }
-
-    .details-button,
-    .view-graph-button {
-        padding: 0.5rem 1rem;
-        background-color: transparent;
-        border-radius: 6px;
-        cursor: pointer;
-        transition: all 0.2s;
-        white-space: nowrap;
-        font-weight: bold;
-    }
-    .details-button {
-        border: 1px solid hsl(var(--border));
-        color: hsl(var(--muted-foreground));
-    }
-    .details-button:hover {
-        background-color: hsl(var(--accent) / 0.1);
-        border-color: hsl(var(--muted-foreground));
-    }
-    .view-graph-button {
-        border: 1px solid #fbbf24;
-        color: var(--amber-text);
-    }
-    .view-graph-button:hover {
-        background-color: rgba(251, 191, 36, 0.1);
-    }
-
-    /* --- ESTILOS PARA DETALLES (AÑADIDOS) --- */
-    .result-details {
-        margin-top: 1.5rem;
-        padding-top: 1.5rem;
-        border-top: 1px solid hsl(var(--border));
-        width: 100%;
-        word-wrap: break-word;
-    }
-    .result-details h3 {
-        color: var(--amber-text);
-        margin-top: 0;
-        margin-bottom: 1rem;
-        font-size: 1.1rem;
-    }
-    .result-details pre {
-        background-color: hsl(var(--background));
-        padding: 1rem;
-        border-radius: 6px;
-        white-space: pre-wrap;
-        word-break: break-all;
-        max-height: 400px;
-        overflow-y: auto;
-    }
-    .table-container {
-        overflow-x: auto;
-        border: 1px solid hsl(var(--border));
-        border-radius: 6px;
-    }
-    .result-details table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 0;
-        white-space: nowrap;
-    }
-    .result-details th,
-    .result-details td {
-        padding: 12px 15px;
-        text-align: left;
-        border-bottom: 1px solid hsl(var(--border));
-    }
-    .result-details td:last-child,
-    .result-details th:last-child {
-        border-right: 0;
-    }
-    .result-details tr:last-child td {
-        border-bottom: 0;
-    }
-    .result-details th {
-        background-color: hsl(var(--card));
-        font-weight: bold;
-        position: sticky;
-        top: 0;
-    }
-    .result-details tr:nth-child(even) {
-        background-color: hsl(var(--accent) / 0.05);
-    }
-    .td-breakable {
-        white-space: pre-wrap;
-        word-break: break-all;
-    }
-
-    /* --- Media Query para layout en pantallas anchas --- */
-    @media (min-width: 768px) {
-        .result-main-info {
-            flex-direction: row;
-            justify-content: space-between;
-            align-items: center;
-            gap: 1.5rem;
-        }
-        .result-actions {
-            margin-top: 0;
-            flex-shrink: 0; /* Evita que los botones se encojan */
-        }
-    }
-</style>
+</PageShell>

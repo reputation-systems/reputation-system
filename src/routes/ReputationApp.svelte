@@ -32,16 +32,28 @@
     import { Button } from "$lib/components/ui/button/index.js";
     import { base } from "$app/paths";
     import { currentPage } from "./navigation";
+    import Lightbulb from "lucide-svelte/icons/lightbulb";
+    import Loader from "lucide-svelte/icons/loader-circle";
+    import ArrowRight from "lucide-svelte/icons/arrow-right";
+    import Wallet from "lucide-svelte/icons/wallet";
+    import MessagesSquare from "lucide-svelte/icons/messages-square";
+    import FileCode from "lucide-svelte/icons/file-code";
+    import HeartHandshake from "lucide-svelte/icons/heart-handshake";
+    import Bot from "lucide-svelte/icons/bot";
+    import Zap from "lucide-svelte/icons/zap";
+    import Tags from "lucide-svelte/icons/tags";
+    import PlusCircle from "lucide-svelte/icons/circle-plus";
+    import Network from "lucide-svelte/icons/network";
 
     const educationalPhrases = [
         "Reputation is the foundation of trust in a decentralized world; build yours through verifiable commitment.",
-        "Don't rely on a single profile; a robust reputation is built across multiple facets and verified types.",
+        "Don't rely on a single profile; a robust reputation is built across several facets and several types.",
         "Increase your reputation by sacrificing assets to demonstrate you have real skin in the game.",
         "Create automated services or robots that perform tasks and earn their own verifiable reputation on-chain.",
         "Your profile is a self-referencing proof that anchors all your digital assertions and trust relationships.",
-        "Sacrificed assets are permanent commitments that give weight and responsibility to your reputation claims.",
+        "A locked opinion is permanent: the owner cannot unlock it, change its mode or flip its polarity.",
         "Reputation boxes are modular; you can expand your trust network one atomic and transparent proof at a time.",
-        "Types are public standards that ensure everyone understands the meaning and rules of your reputation data.",
+        "A type is the digest of a descriptor's formal. It needs no deployment and no token; readers only use the types they know.",
         "A multi-faceted reputation is more resilient than a single score; diversify your proofs to build deeper trust.",
     ];
 
@@ -50,7 +62,7 @@
             name: "Forum",
             description:
                 "Decentralized Forum application built on the Ergo blockchain. Allows users to create profiles, post discussions, and flag spam on-chain.",
-            icon: "fa-comments",
+            icon: MessagesSquare,
             color: "#8b5cf6",
             url: "https://reputation-systems.github.io/forum-application/",
         },
@@ -58,7 +70,7 @@
             name: "Source",
             description:
                 "Hash-based file discovery application. A decentralized directory mapping file hashes to download sources like URLs, IPFS, and Magnet links.",
-            icon: "fa-file-code",
+            icon: FileCode,
             color: "#10b981",
             url: "https://reputation-systems.github.io/source-application/",
         },
@@ -66,7 +78,7 @@
             name: "Bene",
             description:
                 "Proof-of-Funding fundraising platform. Uses smart contracts to ensure projects only access funds if they meet predefined goals.",
-            icon: "fa-hand-holding-heart",
+            icon: HeartHandshake,
             color: "orange",
             url: "https://ergo.bene.stability.nexus/",
             image: "https://raw.githubusercontent.com/StabilityNexus/BenefactionPlatform-Ergo/main/static/favicon.png",
@@ -75,7 +87,7 @@
             name: "Game of Prompts",
             description:
                 "Competitive platform where creators design game-services and players create solver-services to maximize scores on Ergo.",
-            icon: "fa-robot",
+            icon: Bot,
             color: "#2B2C28",
             url: "https://game-of-prompts.github.io/",
             image: "https://avatars.githubusercontent.com/u/212117344?s=400&u=a83e1bcbe71929ecbfeed4c1ad0d4ec4b6647927&v=4",
@@ -84,7 +96,7 @@
             name: "Bounty",
             description:
                 "Decentralized bounty platform built on the Ergo blockchain. Allows users to create profiles, post bounties, and claim rewards on-chain.",
-            icon: "fa-bolt",
+            icon: Zap,
             color: "orange",
             url: "https://ergo.bounty.stability.nexus/",
             image: "https://raw.githubusercontent.com/StabilityNexus/Bountiful-BountyPlatform-Ergo/refs/heads/main/static/favicon.png",
@@ -169,16 +181,6 @@
     }
 </script>
 
-<svelte:head>
-    <link
-        rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.1/css/all.min.css"
-        integrity="sha512-KfkfwYDsLkIlwQp6LFnl8zNdLGxu9YAA1QvwINks4PhcElQSvqcyVLLD9aMhXd13uQjoXtEKNosOWaZqXgel0g=="
-        crossorigin="anonymous"
-        referrerpolicy="no-referrer"
-    />
-</svelte:head>
-
 <main>
     {#if $currentPage === "intro"}
         <div class="welcome-container" style="--hero-art: url('{base}/frame_52.png')">
@@ -188,17 +190,17 @@
             {#if $connected}
                 <div class="educational-phrase">
                     <p class="phrase-label">
-                        <i class="fas fa-lightbulb" aria-hidden="true"></i> Did you know?
+                        <Lightbulb class="h-4 w-4" aria-hidden="true" /> Did you know?
                     </p>
                     <p class="phrase-text">{randomPhrase}</p>
                 </div>
                 <Button size="lg" class="mt-8 h-12 gap-2 px-8 text-base font-semibold shadow-lg shadow-primary/20" on:click={() => currentPage.set("profile")}>
                     {#if loadingProfiles}
-                        <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+                        <Loader class="h-4 w-4 animate-spin" aria-hidden="true" />
                         Loading your reputation…
                     {:else}
                         Explore your reputation
-                        <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                        <ArrowRight class="h-4 w-4" aria-hidden="true" />
                     {/if}
                 </Button>
             {:else}
@@ -207,11 +209,33 @@
                     web of trust on Ergo — directly from your wallet.
                 </p>
                 <Button size="lg" class="mt-8 h-12 gap-2 px-8 text-base font-semibold shadow-lg shadow-primary/20" on:click={openWalletModal}>
-                    <i class="fas fa-wallet" aria-hidden="true"></i>
+                    <Wallet class="h-4 w-4" aria-hidden="true" />
                     Connect Wallet
                 </Button>
                 <p class="hint">Nautilus or SAFEW · runs locally in your browser</p>
             {/if}
+
+            <section class="how" aria-labelledby="how-title">
+                <h2 id="how-title" class="carousel-title">How it works</h2>
+                <ol class="how-list">
+                    <li>
+                        <span class="how-icon"><Tags class="h-5 w-5" aria-hidden="true" /></span>
+                        <strong>1. Pick a type</strong>
+                        <span>A type is the digest of a descriptor. No deployment, no token.</span>
+                    </li>
+                    <li>
+                        <span class="how-icon"><PlusCircle class="h-5 w-5" aria-hidden="true" /></span>
+                        <strong>2. Create a proof</strong>
+                        <span>Issue a supply of tokens. The proof is your profile for that type.</span>
+                    </li>
+                    <li>
+                        <span class="how-icon"><Network class="h-5 w-5" aria-hidden="true" /></span>
+                        <strong>3. Give opinions</strong>
+                        <span>Spend that supply on positive or negative opinions about any object, even other proofs.</span>
+                    </li>
+                </ol>
+                <p class="hint">Anyone can publish any formal. A reader only uses opinions whose formal it knows.</p>
+            </section>
 
             <div class="apps-carousel-container">
                 <p class="carousel-title">Powered by Sigma Reputation</p>
@@ -233,7 +257,7 @@
                                 {#if app.image}
                                     <img src={app.image} alt="" loading="lazy" />
                                 {:else}
-                                    <i class="fas {app.icon}" aria-hidden="true"></i>
+                                    <svelte:component this={app.icon} class="h-6 w-6" aria-hidden="true" />
                                 {/if}
                             </div>
                             <div class="app-info">
@@ -256,17 +280,13 @@
                     on:searchGraph={() => currentPage.set("graph")}
                 />
             {:else if $currentPage === "create"}
-                <div class="wizard-wrapper">
-                    <Submit
-                        proofs={$proofs}
-                        connected={$connected}
-                        types={$types}
-                    />
-                </div>
+                <Submit
+                    proofs={$proofs}
+                    connected={$connected}
+                    types={$types}
+                />
             {:else if $currentPage === "types"}
-                <div class="wizard-wrapper">
-                    <ManageTypes types={$types} />
-                </div>
+                <ManageTypes types={$types} />
             {:else if $currentPage === "settings"}
                 <Settings
                     address={$address}
@@ -310,7 +330,7 @@
         /* viewport minus the sticky header; the bottom padding keeps content
            clear of the fixed footer (3rem). */
         min-height: calc(100vh - 4rem);
-        padding-bottom: 3rem;
+        padding-bottom: 0;
     }
 
     .welcome-container {
@@ -368,7 +388,7 @@
 
     :global(html:not(.dark)) .welcome-container h1 .accent {
         /* #fbbf24 on near-white fails contrast; use a deeper amber in light mode */
-        color: #b45309;
+        color: var(--amber-text);
     }
 
     .lead {
@@ -408,7 +428,7 @@
     }
 
     :global(html:not(.dark)) .phrase-label {
-        color: #b45309;
+        color: var(--amber-text);
     }
 
     .phrase-text {
@@ -418,17 +438,55 @@
         margin: 0;
     }
 
-    .wizard-wrapper {
-        display: flex;
-        justify-content: center;
-        padding: 2rem 1rem;
+    .how {
+        margin-top: 3rem;
         width: 100%;
-        box-sizing: border-box;
+        max-width: 56rem;
+        text-align: left;
     }
-
-    /* Let the view shrink below its content width instead of overflowing. */
-    .wizard-wrapper > :global(*) {
-        min-width: 0;
+    .how .carousel-title {
+        margin-bottom: 1rem;
+        text-align: center;
+    }
+    .how-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.75rem;
+    }
+    @media (min-width: 768px) {
+        .how-list {
+            grid-template-columns: repeat(3, 1fr);
+        }
+    }
+    .how-list li {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        background: hsl(var(--card));
+        border: 1px solid hsl(var(--border));
+        border-radius: var(--radius);
+        padding: 1rem;
+        font-size: 0.875rem;
+        color: hsl(var(--muted-foreground));
+    }
+    .how-list strong {
+        color: hsl(var(--foreground));
+        font-size: 0.9375rem;
+    }
+    .how-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 9999px;
+        background: hsl(var(--primary) / 0.15);
+        color: var(--amber-text);
+    }
+    .how .hint {
+        text-align: center;
     }
 
     /* Carousel Styles */
@@ -496,7 +554,6 @@
         transform: translateY(-3px);
         border-color: var(--app-color);
         box-shadow: 0 10px 24px -12px var(--app-color);
-        outline: none;
     }
 
     .app-icon {

@@ -1,4 +1,5 @@
 import { writable } from "svelte/store";
+import { setNavigator } from "$lib/components/ui/descriptor/nav";
 import type { ComponentType } from "svelte";
 import UserCircle from "lucide-svelte/icons/circle-user";
 import Tags from "lucide-svelte/icons/tags";
@@ -18,6 +19,9 @@ export type Page =
     | "profile";
 
 export const currentPage = writable<Page>("intro");
+
+// The shared components open pages through this store.
+setNavigator((page) => currentPage.set(page as Page));
 
 export const navItems: {
     page: Page;

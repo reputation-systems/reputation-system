@@ -1,66 +1,57 @@
 <script lang="ts">
 	import type { ReputationProof } from "$lib/ReputationProof";
+	import {
+		PageShell,
+		PageHeader,
+		EmptyState,
+		TypeChip,
+		DigestText,
+	} from "$lib/components/ui/descriptor";
 	import ReputationCard from "./ReputationCard.svelte";
 
 	export let proofs: Map<string, ReputationProof>;
 </script>
 
-<div class="explorer-container">
-	<h2>Explorador de Pruebas</h2>
+<PageShell width="wide">
+	<PageHeader
+		title="Proof explorer"
+		subtitle="Every proof that was loaded, with the opinions it published."
+	/>
 	{#if proofs.size > 0}
 		{#each [...proofs] as [tokenId, proof] (tokenId)}
-			<div class="proof-group">
-				<h3 title={tokenId}>
-					Token: {proof.tag || tokenId.substring(0, 20) + "..."}
-				</h3>
-				<div class="cards-grid">
-					{#each proof.current_boxes as box (box.box_id)}
-						<ReputationCard
-							{box}
-							totalAmount={proof.total_amount}
-						/>
-					{/each}
+			<section class="space-y-3" aria-label={`Proof ${tokenId}`}>
+				<div class="space-y-2 border-b pb-2">
+					<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+						<h2 class="section-title">Proof</h2>
+						<DigestText value={tokenId} head={10} tail={8} />
+					</div>
+					<div class="flex flex-wrap gap-x-4 gap-y-1">
+						{#each proof.types as type (type.id)}
+							<TypeChip {type} compact />
+						{/each}
+					</div>
 				</div>
-			</div>
+				{#if proof.current_boxes.length > 0}
+					<ul class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+						{#each proof.current_boxes as box (box.box_id)}
+							<li class="min-w-0">
+								<ReputationCard
+									{box}
+									totalAmount={proof.total_amount}
+									{proofs}
+								/>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="help-text">This proof has not published any opinion yet.</p>
+				{/if}
+			</section>
 		{/each}
 	{:else}
-		<p class="no-proofs">
-			No reputation proofs were found. Connect your wallet and make sure
-			"Fetch All" is enabled to see the network's proofs.
-		</p>
+		<EmptyState
+			title="No proofs loaded"
+			description='Connect your wallet and turn on "Fetch All" to load the proofs of the network. Opinions of types you have not added in Types are hidden.'
+		/>
 	{/if}
-</div>
-
-<style>
-	.explorer-container {
-		padding: 2rem;
-		max-width: 1200px;
-		margin: auto;
-	}
-	.explorer-container h2 {
-		color: var(--amber-text);
-		text-align: center;
-		font-size: 2rem;
-		margin-bottom: 2rem;
-	}
-	.proof-group {
-		margin-bottom: 3rem;
-	}
-	.proof-group h3 {
-		border-bottom: 2px solid hsl(var(--border));
-		padding-bottom: 0.5rem;
-		word-break: break-all;
-	}
-	.cards-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-		gap: 1.5rem;
-		margin-top: 1rem;
-	}
-	.no-proofs {
-		text-align: center;
-		padding: 2rem;
-		background: hsl(var(--card));
-		border-radius: 8px;
-	}
-</style>
+</PageShell>

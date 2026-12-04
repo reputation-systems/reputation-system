@@ -10,6 +10,10 @@
     } from "@xyflow/svelte";
     import { type ReputationProof, compute } from "$lib/ReputationProof";
     import ReputationNode from "./graph/ReputationNode.svelte";
+    import { mode } from "mode-watcher";
+    import { Button } from "$lib/components/ui/button";
+    import { Input } from "$lib/components/ui/input";
+    import { PageShell, PageHeader, EmptyState } from "$lib/components/ui/descriptor";
 
     export let proofs: Map<string, ReputationProof>;
     export let computeDeepLevel: number;
@@ -65,7 +69,7 @@
                             target: box.object_pointer,
                             label: `${(proportion * 100).toFixed(1)}% ${box.polarization ? "(+)" : "(-)"}`, //
                             animated: true,
-                            style: `stroke: ${!box.polarization ? "#f44336" : "#4caf50"}; stroke-width: ${1 + proportion * 8};`,
+                            style: `stroke: ${!box.polarization ? "hsl(var(--edge-neg))" : "hsl(var(--edge-pos))"}; stroke-width: ${1 + proportion * 8};`,
                         });
                         layoutY += 200;
                         buildGraphRecursive(
@@ -85,7 +89,7 @@
             id: "target-object",
             type: "output",
             position: { x: 0, y: -150 },
-            data: { label: `Objeto: ${objectToCalculate.substring(0, 20)}...` },
+            data: { label: `Object: ${objectToCalculate.substring(0, 20)}${objectToCalculate.length > 20 ? "…" : ""}` },
         });
 
         let totalScore = 0;
@@ -98,8 +102,8 @@
                     id: `e-${proof.token_id}-target`,
                     source: proof.token_id,
                     target: "target-object",
-                    label: `Aporta ${score.toFixed(3)}`,
-                    style: `stroke: ${score < 0 ? "#f44336" : "#4caf50"};`,
+                    label: `Adds ${score.toFixed(3)}`,
+                    style: `stroke: ${score < 0 ? "hsl(var(--edge-neg))" : "hsl(var(--edge-pos))"};`,
                 });
                 // CORRECTO: Usa get() para pasar el valor
                 buildGraphRecursive(proof, computeDeepLevel);
@@ -114,84 +118,73 @@
     }
 </script>
 
-<div class="calculator-container">
-    <h2>Calculadora de Reputación Visual</h2>
-    <div class="input-form">
-        <input
-            class="input"
-            bind:value={objectToCalculate}
-            placeholder="ID del token, URL, hash..."
-        />
-
-        <button
-            on:click={calculateAndBuildGraph}
-            disabled={isLoading || !objectToCalculate}
-        >
-            {isLoading ? "Calculando..." : "Calcular y Dibujar Grafo"}
-        </button>
-    </div>
-    {#if finalScore !== null}
-        <div class="results">
-            <h3>
-                Puntuación Total:
-                <span
-                    class:positive={finalScore > 0}
-                    class:negative={finalScore < 0}
-                >
-                    {finalScore.toFixed(4)}
-                </span>
-            </h3>
+<PageShell width="wide">
+    <PageHeader
+        title="Reputation of an object"
+        subtitle="Add up the opinions of the known types about an object and draw where they come from."
+    />
+    <form class="space-y-2" on:submit|preventDefault={calculateAndBuildGraph}>
+        <label class="field-label" for="calc-object">Object</label>
+        <div class="flex flex-col gap-2 sm:flex-row">
+            <Input
+                id="calc-object"
+                class="flex-1"
+                bind:value={objectToCalculate}
+                placeholder="Text, URL, hash or proof id"
+                aria-describedby="calc-help"
+                spellcheck={false}
+                autocomplete="off"
+            />
+            <Button type="submit" disabled={isLoading || !objectToCalculate}>
+                {isLoading ? "Calculating..." : "Calculate and draw"}
+            </Button>
         </div>
+        <p id="calc-help" class="help-text">
+            Paste an object id, URL, hash or the id of another proof.
+            {#if !objectToCalculate}<span class="block">Enter an object to enable the button.</span>{/if}
+        </p>
+    </form>
+
+    <div aria-live="polite">
+        {#if finalScore !== null}
+            <div class="card-surface flex flex-wrap items-baseline gap-x-3">
+                <span class="section-title">Total score</span>
+                <span
+                    class="text-2xl font-semibold tabular-nums {finalScore > 0
+                        ? 'text-positive-text'
+                        : finalScore < 0
+                          ? 'text-negative-text'
+                          : 'text-muted-foreground'}"
+                >
+                    {finalScore > 0 ? "+" : ""}{finalScore.toFixed(4)}
+                </span>
+                <span class="text-sm text-muted-foreground">
+                    {finalScore > 0 ? "Supported" : finalScore < 0 ? "Opposed" : "No net opinion"}
+                </span>
+            </div>
+        {/if}
+    </div>
+
+    {#if finalScore === null}
+        <EmptyState
+            title="Nothing calculated yet"
+            description="Enter an object above. The graph shows the proofs that give an opinion about it and the weight of each one."
+        />
     {/if}
-    <div class="graph-wrapper">
-        <SvelteFlow {nodes} {edges} {nodeTypes} fitView>
+    <div
+        class="graph-wrapper h-[70dvh] min-h-80 w-full overflow-hidden rounded-[var(--radius)] border"
+        class:hidden={finalScore === null}
+    >
+        <SvelteFlow {nodes} {edges} {nodeTypes} fitView colorMode={$mode === "dark" ? "dark" : "light"}>
             <Background />
             <Controls />
             <MiniMap />
         </SvelteFlow>
     </div>
-</div>
+</PageShell>
 
 <style>
-    .calculator-container {
-        padding: 2rem;
-        max-width: 100%;
-        margin: auto;
-    }
-    .input-form {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 1rem;
-        justify-content: center;
-        margin-bottom: 2rem;
-    }
-    .input {
-        padding: 0.75rem;
-        background: hsl(var(--muted));
-        border: 1px solid hsl(var(--input));
-        border-radius: 6px;
-        color: hsl(var(--foreground));
-        flex-grow: 1;
-        max-width: 400px;
-    }
-    button {
-        padding: 0.75rem 1.5rem;
-    }
-    .results h3 {
-        text-align: center;
-        font-size: 1.5rem;
-    }
-    .results span.positive {
-        color: #4caf50;
-    }
-    .results span.negative {
-        color: #f44336;
-    }
     .graph-wrapper {
-        width: 100%;
-        height: 70vh;
-        background: #222;
-        border: 1px solid #444;
-        border-radius: 8px;
+        background: hsl(var(--graph-bg));
     }
 </style>

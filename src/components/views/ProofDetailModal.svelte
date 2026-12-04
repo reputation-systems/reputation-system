@@ -1,6 +1,20 @@
 <script lang="ts">
     import type { ReputationProof, RPBox } from "$lib/ReputationProof";
-    import { createEventDispatcher, onMount } from "svelte";
+    import { createEventDispatcher } from "svelte";
+    import * as Dialog from "$lib/components/ui/dialog";
+    import { Button } from "$lib/components/ui/button";
+    import ArrowLeft from "lucide-svelte/icons/arrow-left";
+    import ChevronLeft from "lucide-svelte/icons/chevron-left";
+    import ChevronRight from "lucide-svelte/icons/chevron-right";
+    import List from "lucide-svelte/icons/list";
+    import GalleryHorizontal from "lucide-svelte/icons/gallery-horizontal";
+    import {
+        TypeChip,
+        DigestText,
+        EmptyState,
+        SegmentedTabs,
+    } from "$lib/components/ui/descriptor";
+    import ReputationCard from "../ReputationCard.svelte";
 
     export let proof: ReputationProof;
     export let showModal: boolean;
@@ -9,21 +23,19 @@
     const dispatch = createEventDispatcher();
 
     // --- Component State ---
-    let activeTab: "boxes" | "pointedBy" = "pointedBy";
+    let activeTab: "boxes" | "pointedBy" = "boxes";
     let activeView: "list" | "carousel" = "list";
     let carouselIndex = 0;
     let activeProof: ReputationProof;
+    let history: ReputationProof[] = [];
 
     // --- Reactivity ---
     $: if (proof) {
         activeProof = proof;
-        activeTab = "pointedBy";
+        history = [];
+        activeTab = proof.current_boxes.length > 0 ? "boxes" : "pointedBy";
         activeView = "list"; // Reset view on new proof
         carouselIndex = 0;
-    }
-
-    $: if (activeTab) {
-        carouselIndex = 0; // Reset index when switching tabs
     }
 
     let referringBoxes: { parentProof: ReputationProof; box: RPBox }[] = [];
@@ -45,15 +57,23 @@
         }
     }
 
+    type Item = { box: RPBox; source: ReputationProof | null };
+    $: items = (
+        activeTab === "boxes"
+            ? (activeProof?.current_boxes ?? []).map((box) => ({
+                  box,
+                  source: null,
+              }))
+            : referringBoxes.map((r) => ({ box: r.box, source: r.parentProof }))
+    ) as Item[];
+    $: visible =
+        activeView === "list"
+            ? items
+            : items.slice(carouselIndex, carouselIndex + 1);
+
     // --- Event Handlers ---
     function closeModal() {
         dispatch("close");
-    }
-
-    function handleKeydown(event: KeyboardEvent) {
-        if (event.key === "Escape") {
-            closeModal();
-        }
     }
 
     function viewProofDetails(targetProofId: string) {
@@ -61,8 +81,20 @@
         const newProof = proofs.get(targetProofId);
 
         if (newProof) {
+            history = [...history, activeProof];
             activeProof = newProof;
+            activeTab = newProof.current_boxes.length > 0 ? "boxes" : "pointedBy";
+            carouselIndex = 0;
         }
+    }
+
+    function goBack() {
+        const prev = history[history.length - 1];
+        if (!prev) return;
+        history = history.slice(0, -1);
+        activeProof = prev;
+        activeTab = prev.current_boxes.length > 0 ? "boxes" : "pointedBy";
+        carouselIndex = 0;
     }
 
     function handleOpinionClick(box: RPBox) {
@@ -76,904 +108,244 @@
         }
     }
 
+    function openItem(it: Item) {
+        if (it.source) viewProofDetails(it.source.token_id);
+        else handleOpinionClick(it.box);
+    }
+
+    function isOpenable(it: Item): boolean {
+        if (it.source) return true;
+        return !it.box.type.isRepProof || proofs.has(it.box.object_pointer);
+    }
+
     // --- Carousel Functions ---
     function nextItem() {
-        const totalItems =
-            activeTab === "boxes"
-                ? activeProof.current_boxes.length
-                : referringBoxes.length;
-        if (totalItems > 0) {
-            carouselIndex = (carouselIndex + 1) % totalItems;
-        }
+        if (items.length > 0) carouselIndex = (carouselIndex + 1) % items.length;
     }
 
     function prevItem() {
-        const totalItems =
-            activeTab === "boxes"
-                ? activeProof.current_boxes.length
-                : referringBoxes.length;
-        if (totalItems > 0) {
-            carouselIndex = (carouselIndex - 1 + totalItems) % totalItems;
+        if (items.length > 0)
+            carouselIndex = (carouselIndex - 1 + items.length) % items.length;
+    }
+
+    function onCarouselKey(e: KeyboardEvent) {
+        if (e.key === "ArrowRight") {
+            e.preventDefault();
+            nextItem();
+        } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            prevItem();
         }
     }
 
-    // --- Smart Rendering Logic ---
-    function calculateProportion(box: RPBox, total_amount: number): string {
-        if (total_amount === 0) return "0.00";
-        const proportion = (box.token_amount / total_amount) * 100;
-        return proportion.toFixed(2);
+    function setTab(id: string) {
+        activeTab = id as "boxes" | "pointedBy";
+        carouselIndex = 0;
     }
 
-    function isLikelyMarkdown(text: string): boolean {
-        if (!text) return false;
-        const markdownPattern =
-            /(^#{1,6}\s)|(\*\*|__)|(\*|-|\+)\s|(\[.*\]\(.*\))/;
-        return markdownPattern.test(text);
-    }
-
-    onMount(() => {
-        if (!window.marked) {
-            const script = document.createElement("script");
-            script.src = "https://cdn.jsdelivr.net/npm/marked/marked.min.js";
-            document.head.appendChild(script);
-        }
-    });
+    $: shortId = activeProof
+        ? `${activeProof.token_id.slice(0, 8)}…${activeProof.token_id.slice(-6)}`
+        : "";
 </script>
 
-<svelte:head>
-    <link
-        rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.1/css/all.min.css"
-        integrity="sha512-KfkfwYDsLkIlwQp6LFnl8zNdLGxu9YAA1QvwINks4PhcElQSvqcyVLLD9aMhXd13uQjoXtEKNosOWaZqXgel0g=="
-        crossorigin="anonymous"
-        referrerpolicy="no-referrer"
-    />
-</svelte:head>
-
-<svelte:window on:keydown={handleKeydown} />
-
-{#if showModal && activeProof}
-    <div class="modal-overlay" on:click|self={closeModal}>
-        <article class="proof-card">
-            <button class="close-button" on:click={closeModal}>&times;</button>
-
-            <header class="proof-header">
-                <div class="header-main-content">
-                    <h1 class="proof-title" title={activeProof.token_id}>
-                        {activeProof.token_id}
-                    </h1>
-                    <p class="proof-subtitle">
-                        Types: {activeProof.types
-                            .map((t) => t.name)
-                            .join(", ")}
-                    </p>
+<Dialog.Root
+    open={showModal && !!activeProof}
+    onOpenChange={(o) => {
+        if (!o) closeModal();
+    }}
+>
+    <Dialog.Content
+        class="gap-4 sm:max-w-3xl [&>*]:min-w-0"
+        aria-describedby={undefined}
+    >
+        {#if activeProof}
+            <header class="space-y-3 pr-8">
+                {#if history.length > 0}
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        class="-ml-2 h-11 gap-1 sm:h-9"
+                        on:click={goBack}
+                    >
+                        <ArrowLeft class="h-4 w-4" aria-hidden="true" />
+                        Back to {history[history.length - 1].token_id.slice(0, 8)}…
+                    </Button>
+                {/if}
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="section-title">Proof</span>
+                    <span
+                        class="badge border-border bg-muted text-muted-foreground"
+                        title="Network">{activeProof.network}</span
+                    >
                 </div>
-                <span class="network-badge">{activeProof.network}</span>
+                <Dialog.Title class="mono-digest text-xl leading-tight sm:text-2xl [overflow-wrap:anywhere]">
+                    {shortId}
+                </Dialog.Title>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <span class="text-muted-foreground">Proof id</span>
+                    <DigestText value={activeProof.token_id} head={12} tail={8} />
+                </div>
+                <div class="flex flex-col items-start gap-1.5">
+                    {#each activeProof.types as type (type.id)}
+                        <TypeChip {type} />
+                    {:else}
+                        <p class="help-text">This proof has no type.</p>
+                    {/each}
+                </div>
             </header>
 
-            <section class="details-section">
-                <div class="details-grid">
-                    <strong>Owner:</strong><span
-                        class="breakable"
-                        title={activeProof.owner_ergotree}
-                        >{activeProof.owner_ergotree}</span
-                    >
-                    <strong>Description:</strong><span
-                        >{activeProof.types
-                            .map((t) => t.description)
-                            .filter((d) => d)
-                            .join(" | ")}</span
-                    >
-                    <strong>Total Amount:</strong><span
-                        >{activeProof.total_amount}</span
-                    >
-                    <strong>Type ids (R4):</strong><span class="breakable"
-                        >{activeProof.types
-                            .map((t) => t.id)
-                            .join(" | ")}</span
-                    >
-                </div>
+            <section class="nested-block rounded-md bg-muted p-3 sm:p-4">
+                <dl class="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-[7rem_1fr]">
+                    <dt class="text-muted-foreground">Owner</dt>
+                    <dd class="min-w-0"><DigestText value={activeProof.owner_ergotree} head={10} tail={8} /></dd>
+                    <dt class="text-muted-foreground">Supply</dt>
+                    <dd class="tabular-nums">{activeProof.total_amount.toLocaleString()} tokens</dd>
+                </dl>
             </section>
 
-            <div class="controls-wrapper">
-                <div class="tab-switcher">
-                    <button
-                        class:active={activeTab === "pointedBy"}
-                        on:click={() => (activeTab = "pointedBy")}
-                    >
-                        Pointed By ({referringBoxes.length})
-                    </button>
-                    <button
-                        class:active={activeTab === "boxes"}
-                        on:click={() => (activeTab = "boxes")}
-                    >
-                        Opinions ({activeProof.current_boxes.length})
-                    </button>
+            <details class="group rounded-md border text-sm">
+                <summary
+                    class="flex min-h-11 cursor-pointer list-none items-center gap-1 px-3 font-medium [&::-webkit-details-marker]:hidden"
+                >
+                    <span class="transition-transform group-open:rotate-90" aria-hidden="true">›</span>
+                    Types and descriptors ({activeProof.types.length})
+                </summary>
+                <div class="space-y-4 border-t p-3">
+                    {#each activeProof.types as type (type.id)}
+                        <div class="space-y-2">
+                            <TypeChip {type} />
+                            {#if type.description}<p class="help-text">{type.description}</p>{/if}
+                            {#if type.tags?.length}
+                                <ul class="flex flex-wrap gap-1" aria-label="Tags">
+                                    {#each type.tags as tag}
+                                        <li class="badge border-border bg-muted text-muted-foreground">{tag}</li>
+                                    {/each}
+                                </ul>
+                            {/if}
+                            <p class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                                Type id (blake2b-256 of the formal)
+                                <DigestText value={type.id} head={12} tail={8} />
+                            </p>
+                            {#if type.prose}
+                                <p class="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{type.prose}</p>
+                            {/if}
+                            <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+                            <pre
+                                class="max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono text-xs"
+                                tabindex="0"
+                                aria-label="Formal">{type.formal}</pre>
+                        </div>
+                    {/each}
                 </div>
-                <div class="view-switcher">
-                    <button
-                        class:active={activeView === "list"}
+            </details>
+
+            <div class="flex flex-wrap items-end justify-between gap-2">
+                <div class="min-w-0 flex-1 basis-72">
+                    <SegmentedTabs
+                        label="Opinions of this proof"
+                        value={activeTab}
+                        items={[
+                            {
+                                id: "boxes",
+                                label: "Opinions given",
+                                sub: "What this proof says",
+                                count: activeProof.current_boxes.length,
+                            },
+                            {
+                                id: "pointedBy",
+                                label: "Opinions received",
+                                sub: "Who points to it",
+                                count: referringBoxes.length,
+                            },
+                        ]}
+                        on:change={(e) => setTab(e.detail)}
+                    />
+                </div>
+                <div class="flex gap-1" role="group" aria-label="Layout">
+                    <Button
+                        variant={activeView === "list" ? "secondary" : "ghost"}
+                        size="icon-sm"
+                        aria-label="List view"
+                        aria-pressed={activeView === "list"}
+                        title="List view"
                         on:click={() => (activeView = "list")}
-                        title="List View"
                     >
-                        <i class="fas fa-list"></i>
-                    </button>
-                    <button
-                        class:active={activeView === "carousel"}
+                        <List class="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                        variant={activeView === "carousel" ? "secondary" : "ghost"}
+                        size="icon-sm"
+                        aria-label="One at a time"
+                        aria-pressed={activeView === "carousel"}
+                        title="One at a time"
                         on:click={() => (activeView = "carousel")}
-                        title="Carousel View"
                     >
-                        <i class="fas fa-film"></i>
-                    </button>
+                        <GalleryHorizontal class="h-4 w-4" aria-hidden="true" />
+                    </Button>
                 </div>
             </div>
 
-            <div class="content-area">
-                {#if activeTab === "boxes"}
-                    {@const items = activeProof.current_boxes}
-                    {#if items.length > 0}
-                        {#if activeView === "list"}
-                            <div class="detailed-list">
-                                {#each items as box (box.box_id)}
-                                    <div
-                                        class="box-card list-item"
-                                        on:click={() => handleOpinionClick(box)}
-                                        role="button"
-                                        tabindex="0"
-                                    >
-                                        <header class="box-header">
-                                            <div class="header-info">
-                                                <h3
-                                                    class="box-id clickable-title"
-                                                    title={box.object_pointer}
-                                                >
-                                                    {box.object_pointer}
-                                                </h3>
-                                                <p class="card-source-id">
-                                                    Type: {box.type.name}
-                                                </p>
-                                            </div>
-                                            <span
-                                                class="polarity-badge"
-                                                class:positive={box.polarization}
-                                                class:negative={!box.polarization}
-                                                >{box.polarization
-                                                    ? "POSITIVE"
-                                                    : "NEGATIVE"}</span
-                                            >
-                                        </header>
-                                        <div class="details-grid-inner">
-                                            <strong>Box ID:</strong><span
-                                                >{box.box_id.substring(
-                                                    0,
-                                                    15,
-                                                )}...</span
-                                            >
-                                            <strong>Weight:</strong><span
-                                                >{box.token_amount} / {activeProof.total_amount}
-                                                ({calculateProportion(
-                                                    box,
-                                                    activeProof.total_amount,
-                                                )}%)</span
-                                            >
-                                            <strong>Locked:</strong><span
-                                                >{box.is_locked
-                                                    ? "Yes"
-                                                    : "No"}</span
-                                            >
-                                        </div>
-                                        <div class="content-section">
-                                            {#if typeof box.content === "object" && box.content !== null && Object.keys(box.content).length > 0}
-                                                <pre
-                                                    class="code-font">{JSON.stringify(
-                                                        box.content,
-                                                        null,
-                                                        2,
-                                                    )}</pre>
-                                            {:else if typeof box.content === "string" && box.content.trim() !== ""}
-                                                {#if isLikelyMarkdown(box.content) && window.marked}<div
-                                                        class="markdown-content"
-                                                    >
-                                                        {@html window.marked.parse(
-                                                            box.content,
-                                                        )}
-                                                    </div>{:else}<p
-                                                        class="plain-text-content"
-                                                    >
-                                                        {box.content}
-                                                    </p>{/if}{/if}
-                                        </div>
-                                    </div>
-                                {/each}
-                            </div>
-                        {:else if activeView === "carousel"}
-                            <div class="carousel-view">
-                                <button
-                                    class="carousel-nav prev"
-                                    on:click={prevItem}
-                                    disabled={items.length <= 1}
-                                    >&#10094;</button
-                                >
-                                {#if items[carouselIndex]}
-                                    {@const box = items[carouselIndex]}
-                                    <div
-                                        class="box-card carousel-item"
-                                        on:click={() => handleOpinionClick(box)}
-                                        role="button"
-                                        tabindex="0"
-                                    >
-                                        <header class="box-header">
-                                            <div class="header-info">
-                                                <h3
-                                                    class="box-id clickable-title"
-                                                    title={box.object_pointer}
-                                                >
-                                                    {box.object_pointer}
-                                                </h3>
-                                                <p class="card-source-id">
-                                                    Type: {box.type.name}
-                                                </p>
-                                            </div>
-                                            <span
-                                                class="polarity-badge"
-                                                class:positive={box.polarization}
-                                                class:negative={!box.polarization}
-                                                >{box.polarization
-                                                    ? "POSITIVE"
-                                                    : "NEGATIVE"}</span
-                                            >
-                                        </header>
-                                        <div class="details-grid-inner">
-                                            <strong>Box ID:</strong><span
-                                                >{box.box_id.substring(
-                                                    0,
-                                                    15,
-                                                )}...</span
-                                            >
-                                            <strong>Weight:</strong><span
-                                                >{box.token_amount} / {activeProof.total_amount}
-                                                ({calculateProportion(
-                                                    box,
-                                                    activeProof.total_amount,
-                                                )}%)</span
-                                            >
-                                            <strong>Locked:</strong><span
-                                                >{box.is_locked
-                                                    ? "Yes"
-                                                    : "No"}</span
-                                            >
-                                        </div>
-                                        <div class="content-section">
-                                            {#if typeof box.content === "object" && box.content !== null && Object.keys(box.content).length > 0}
-                                                <pre
-                                                    class="code-font">{JSON.stringify(
-                                                        box.content,
-                                                        null,
-                                                        2,
-                                                    )}</pre>
-                                            {:else if typeof box.content === "string" && box.content.trim() !== ""}
-                                                {#if isLikelyMarkdown(box.content) && window.marked}<div
-                                                        class="markdown-content"
-                                                    >
-                                                        {@html window.marked.parse(
-                                                            box.content,
-                                                        )}
-                                                    </div>{:else}<p
-                                                        class="plain-text-content"
-                                                    >
-                                                        {box.content}
-                                                    </p>{/if}{/if}
-                                        </div>
-                                    </div>
-                                {/if}
-                                <button
-                                    class="carousel-nav next"
-                                    on:click={nextItem}
-                                    disabled={items.length <= 1}
-                                    >&#10095;</button
-                                >
-                            </div>
-                            <div class="carousel-counter">
-                                {carouselIndex + 1} / {items.length}
-                            </div>
-                        {/if}
-                    {:else}
-                        <p class="empty-state">
-                            This proof does not contain any boxes.
-                        </p>
-                    {/if}
+            <div
+                role="tabpanel"
+                aria-labelledby={`tab-${activeTab}`}
+                class="space-y-3"
+            >
+                {#if items.length === 0}
+                    <EmptyState
+                        title={activeTab === "boxes"
+                            ? "No opinions yet"
+                            : "Nobody points to this proof"}
+                        description={activeTab === "boxes"
+                            ? "Opinions appear when the owner publishes boxes under this proof."
+                            : "A proof is pointed to when an opinion of another proof has this proof id as its object. Opinions of types you have not added in Types are hidden."}
+                    />
                 {:else}
-                    {@const items = referringBoxes}
-                    {#if items.length > 0}
-                        {#if activeView === "list"}
-                            <div class="detailed-list">
-                                {#each items as ref (ref.box.box_id)}
-                                    <div
-                                        class="box-card list-item"
-                                        on:click={() =>
-                                            viewProofDetails(
-                                                ref.parentProof.token_id,
-                                            )}
-                                        role="button"
-                                        tabindex="0"
-                                    >
-                                        <header class="box-header">
-                                            <div class="header-info">
-                                                <h3
-                                                    class="box-id clickable-title"
-                                                    title={ref.parentProof
-                                                        .token_id}
-                                                >
-                                                    {ref.parentProof.token_id}
-                                                </h3>
-                                                <p class="card-source-id">
-                                                    Types: {ref.parentProof.types
-                                                        .map((t) => t.name)
-                                                        .join(", ")}
-                                                </p>
-                                            </div>
-                                            <span
-                                                class="polarity-badge"
-                                                class:positive={ref.box
-                                                    .polarization}
-                                                class:negative={!ref.box
-                                                    .polarization}
-                                                >{ref.box.polarization
-                                                    ? "POSITIVE"
-                                                    : "NEGATIVE"}</span
-                                            >
-                                        </header>
-                                        <div class="details-grid-inner">
-                                            <strong>Source Owner:</strong><span
-                                                class="breakable"
-                                                title={ref.parentProof
-                                                    .owner_ergotree}
-                                                >{ref.parentProof
-                                                    .owner_ergotree}</span
-                                            >
-                                            <strong>Weight:</strong><span
-                                                >{ref.box.token_amount} / {ref
-                                                    .parentProof.total_amount} ({calculateProportion(
-                                                    ref.box,
-                                                    ref.parentProof
-                                                        .total_amount,
-                                                )}%)</span
-                                            >
-                                        </div>
-                                        <div class="content-section">
-                                            {#if typeof ref.box.content === "object" && ref.box.content !== null && Object.keys(ref.box.content).length > 0}
-                                                <pre
-                                                    class="code-font">{JSON.stringify(
-                                                        ref.box.content,
-                                                        null,
-                                                        2,
-                                                    )}</pre>
-                                            {:else if typeof ref.box.content === "string" && ref.box.content.trim() !== ""}
-                                                {#if isLikelyMarkdown(ref.box.content) && window.marked}<div
-                                                        class="markdown-content"
-                                                    >
-                                                        {@html window.marked.parse(
-                                                            ref.box.content,
-                                                        )}
-                                                    </div>{:else}<p
-                                                        class="plain-text-content"
-                                                    >
-                                                        {ref.box.content}
-                                                    </p>{/if}{/if}
-                                        </div>
-                                    </div>
-                                {/each}
-                            </div>
-                        {:else if activeView === "carousel"}
-                            <div class="carousel-view">
-                                <button
-                                    class="carousel-nav prev"
-                                    on:click={prevItem}
-                                    disabled={items.length <= 1}
-                                    >&#10094;</button
-                                >
-                                {#if items[carouselIndex]}
-                                    {@const ref = items[carouselIndex]}
-                                    <div
-                                        class="box-card carousel-item"
-                                        on:click={() =>
-                                            viewProofDetails(
-                                                ref.parentProof.token_id,
-                                            )}
-                                        role="button"
-                                        tabindex="0"
-                                    >
-                                        <header class="box-header">
-                                            <div class="header-info">
-                                                <h3
-                                                    class="box-id clickable-title"
-                                                    title={ref.parentProof
-                                                        .token_id}
-                                                >
-                                                    {ref.parentProof.token_id}
-                                                </h3>
-                                                <p class="card-source-id">
-                                                    Types: {ref.parentProof.types
-                                                        .map((t) => t.name)
-                                                        .join(", ")}
-                                                </p>
-                                            </div>
-                                            <span
-                                                class="polarity-badge"
-                                                class:positive={ref.box
-                                                    .polarization}
-                                                class:negative={!ref.box
-                                                    .polarization}
-                                                >{ref.box.polarization
-                                                    ? "POSITIVE"
-                                                    : "NEGATIVE"}</span
-                                            >
-                                        </header>
-                                        <div class="details-grid-inner">
-                                            <strong>Source Owner:</strong><span
-                                                class="breakable"
-                                                title={ref.parentProof
-                                                    .owner_ergotree}
-                                                >{ref.parentProof
-                                                    .owner_ergotree}</span
-                                            >
-                                            <strong>Weight:</strong><span
-                                                >{ref.box.token_amount} / {ref
-                                                    .parentProof.total_amount} ({calculateProportion(
-                                                    ref.box,
-                                                    ref.parentProof
-                                                        .total_amount,
-                                                )}%)</span
-                                            >
-                                        </div>
-                                        <div class="content-section">
-                                            {#if typeof ref.box.content === "object" && ref.box.content !== null && Object.keys(ref.box.content).length > 0}
-                                                <pre
-                                                    class="code-font">{JSON.stringify(
-                                                        ref.box.content,
-                                                        null,
-                                                        2,
-                                                    )}</pre>
-                                            {:else if typeof ref.box.content === "string" && ref.box.content.trim() !== ""}
-                                                {#if isLikelyMarkdown(ref.box.content) && window.marked}<div
-                                                        class="markdown-content"
-                                                    >
-                                                        {@html window.marked.parse(
-                                                            ref.box.content,
-                                                        )}
-                                                    </div>{:else}<p
-                                                        class="plain-text-content"
-                                                    >
-                                                        {ref.box.content}
-                                                    </p>{/if}{/if}
-                                        </div>
-                                    </div>
-                                {/if}
-                                <button
-                                    class="carousel-nav next"
-                                    on:click={nextItem}
-                                    disabled={items.length <= 1}
-                                    >&#10095;</button
-                                >
-                            </div>
-                            <div class="carousel-counter">
-                                {carouselIndex + 1} / {items.length}
-                            </div>
-                        {/if}
-                    {:else}
-                        <p class="empty-state">
-                            This proof is not being pointed to by any other
-                            proofs.
-                        </p>
+                    {#if activeView === "carousel"}
+                        <!-- svelte-ignore a11y-no-static-element-interactions -->
+                        <div
+                            class="flex items-center justify-between gap-2"
+                            on:keydown={onCarouselKey}
+                        >
+                            <Button
+                                variant="outline"
+                                size="icon-sm"
+                                aria-label="Previous opinion"
+                                disabled={items.length <= 1}
+                                on:click={prevItem}
+                            >
+                                <ChevronLeft class="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                            <span class="text-sm tabular-nums text-muted-foreground" aria-live="polite">
+                                Opinion {carouselIndex + 1} of {items.length}
+                            </span>
+                            <Button
+                                variant="outline"
+                                size="icon-sm"
+                                aria-label="Next opinion"
+                                disabled={items.length <= 1}
+                                on:click={nextItem}
+                            >
+                                <ChevronRight class="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                        </div>
                     {/if}
+                    <ul class="space-y-3">
+                        {#each visible as it (it.box.box_id)}
+                            <li>
+                                <ReputationCard
+                                    box={it.box}
+                                    variant={it.source ? "incoming" : "outgoing"}
+                                    source={it.source}
+                                    totalAmount={(it.source ?? activeProof).total_amount}
+                                    {proofs}
+                                    openable={isOpenable(it)}
+                                    on:open={() => openItem(it)}
+                                />
+                            </li>
+                        {/each}
+                    </ul>
                 {/if}
             </div>
-        </article>
-    </div>
-{/if}
-
-<style>
-    /* --- Variables and Base Styles --- */
-    :root {
-        --card-bg: hsl(var(--card));
-        --border-color: hsl(var(--border));
-        --text-color: hsl(var(--foreground));
-        --text-muted: hsl(var(--muted-foreground));
-        --accent-color: #fbbf24;
-    }
-
-    .modal-overlay {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background-color: rgba(0, 0, 0, 0.7);
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        z-index: 1000;
-        padding: 2rem;
-        box-sizing: border-box;
-    }
-    .proof-card {
-        position: relative;
-        background-color: var(--card-bg);
-        border: 1px solid var(--border-color);
-        border-radius: 12px;
-        padding: 2rem 2.5rem;
-        color: var(--text-color);
-        font-family: sans-serif;
-        width: 95%;
-        max-width: 1200px;
-        height: 90vh;
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-    }
-    .close-button {
-        position: absolute;
-        top: 15px;
-        right: 20px;
-        background: 0 0;
-        border: none;
-        font-size: 2.5rem;
-        color: var(--text-muted);
-        cursor: pointer;
-        line-height: 1;
-        z-index: 10;
-        transition: color 0.2s;
-    }
-    .close-button:hover {
-        color: hsl(var(--foreground));
-    }
-
-    /* --- Main Header --- */
-    .proof-header {
-        display: flex;
-        align-items: flex-start;
-        gap: 1.5rem;
-        padding-bottom: 1rem;
-        border-bottom: 1px solid var(--border-color);
-    }
-    .header-main-content {
-        flex-grow: 0;
-        min-width: 0;
-    } /* Changed flex-grow to 0 */
-    .proof-title {
-        font-family: monospace;
-        font-size: 1.75rem;
-        color: hsl(var(--foreground));
-        margin: 0.25rem 0 0 0;
-        line-height: 1.2;
-        white-space: normal;
-        word-break: break-all;
-    }
-    .proof-subtitle {
-        color: var(--text-muted);
-        font-size: 0.9rem;
-        margin: 0.5rem 0 0;
-        font-weight: 500;
-    }
-    .network-badge {
-        background-color: hsl(var(--muted));
-        padding: 0.3rem 0.8rem;
-        border-radius: 15px;
-        font-size: 0.8rem;
-        font-weight: 700;
-        border: 1px solid hsl(var(--border));
-        flex-shrink: 0;
-        margin-top: 0.25rem;
-    }
-
-    /* --- Details Section --- */
-    .details-section {
-        padding: 1rem 0;
-        margin-bottom: 1rem;
-        border-top: 1px solid var(--border-color);
-    }
-    .details-grid {
-        display: grid;
-        grid-template-columns: 140px 1fr;
-        gap: 0.75rem 1.5rem;
-        align-items: center;
-    }
-    .details-grid strong {
-        color: var(--text-muted);
-        text-align: right;
-        font-weight: 400;
-    }
-    .breakable {
-        word-break: break-all;
-    }
-
-    /* --- Controls (Tabs & View Switcher) --- */
-    .controls-wrapper {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 1px solid var(--border-color);
-        padding-bottom: 1rem;
-    }
-    .tab-switcher {
-        display: flex;
-        background-color: hsl(var(--background));
-        border-radius: 8px;
-        padding: 4px;
-        gap: 4px;
-    }
-    .tab-switcher button {
-        background: 0 0;
-        border: none;
-        color: var(--text-muted);
-        padding: 0.5rem 1.5rem;
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 1rem;
-        font-weight: 500;
-        transition: all 0.2s ease-in-out;
-    }
-    .tab-switcher button.active {
-        background-color: hsl(var(--muted));
-        color: hsl(var(--foreground));
-        font-weight: 600;
-    }
-    .view-switcher {
-        display: flex;
-        background-color: hsl(var(--background));
-        border-radius: 8px;
-        padding: 4px;
-        gap: 4px;
-    }
-    .view-switcher button {
-        background: 0 0;
-        border: none;
-        color: var(--text-muted);
-        padding: 0.5rem;
-        width: 50px;
-        height: 40px;
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 1rem;
-        font-weight: 500;
-        transition: all 0.2s ease-in-out;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.5rem;
-    }
-    .view-switcher button.active {
-        background-color: hsl(var(--muted));
-        color: hsl(var(--foreground));
-        font-weight: 600;
-    }
-
-    /* --- Content Area --- */
-    .content-area {
-        overflow-y: auto;
-        margin-top: 1.5rem;
-        padding-right: 1rem;
-        flex-grow: 1;
-        min-height: 0;
-    }
-    .detailed-list {
-        display: flex;
-        flex-direction: column;
-        gap: 1.5rem;
-        margin-top: 1rem;
-    }
-    .empty-state {
-        color: var(--text-muted);
-        text-align: center;
-        padding: 3rem;
-        background-color: hsl(var(--muted));
-        border-radius: 8px;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    /* --- Carousel --- */
-    .carousel-view {
-        display: flex;
-        align-items: stretch;
-        justify-content: center;
-        gap: 1rem;
-        height: 95%;
-    }
-    .carousel-nav {
-        background: 0 0;
-        border: 1px solid hsl(var(--border));
-        color: hsl(var(--foreground));
-        border-radius: 50%;
-        width: 45px;
-        height: 45px;
-        font-size: 1.5rem;
-        cursor: pointer;
-        transition:
-            background-color 0.2s,
-            border-color 0.2s;
-        flex-shrink: 0;
-        align-self: center;
-    }
-    .carousel-nav:hover:not(:disabled) {
-        background-color: hsl(var(--muted));
-        border-color: var(--accent-color);
-    }
-    .carousel-nav:disabled {
-        opacity: 0.3;
-        cursor: not-allowed;
-    }
-    .carousel-counter {
-        text-align: center;
-        margin-top: 1rem;
-        color: var(--text-muted);
-        flex-shrink: 0;
-    }
-
-    /* --- Opinion Box Card --- */
-    .box-card {
-        background-color: hsl(var(--muted));
-        border: 1px solid hsl(var(--border));
-        border-radius: 8px;
-        padding: 1.5rem;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-    }
-    .box-card.list-item {
-        cursor: pointer;
-        transition:
-            border-color 0.2s,
-            transform 0.2s;
-    }
-    .box-card.list-item:hover {
-        border-color: var(--accent-color);
-        transform: translateY(-2px);
-    }
-    .carousel-item {
-        border-color: hsl(var(--border));
-        width: 90%;
-        height: 90%;
-        cursor: pointer;
-    }
-
-    .box-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-    }
-    .header-info {
-        flex-grow: 1;
-        min-width: 0;
-    }
-    .box-id {
-        font-family: monospace;
-        font-size: 1rem;
-        color: var(--accent-color);
-        margin: 0;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .clickable-title:hover {
-        text-decoration: underline;
-    }
-    .card-source-id {
-        font-family: monospace;
-        color: var(--text-muted);
-        font-size: 0.8rem;
-        margin-top: 0.25rem;
-    }
-
-    .polarity-badge {
-        font-weight: 700;
-        padding: 0.25rem 0.75rem;
-        border-radius: 15px;
-        font-size: 0.8rem;
-        flex-shrink: 0;
-        text-transform: uppercase;
-    }
-    .polarity-badge.positive {
-        background-color: rgba(16, 185, 129, 0.1);
-        border: 1px solid rgba(16, 185, 129, 0.3);
-        color: #a7f3d0;
-    }
-    .polarity-badge.negative {
-        background-color: rgba(239, 68, 68, 0.1);
-        border: 1px solid rgba(239, 68, 68, 0.3);
-        color: #fecaca;
-    }
-
-    .details-grid-inner {
-        display: grid;
-        grid-template-columns: 110px 1fr;
-        gap: 0.5rem 1.5rem;
-        align-items: center;
-        font-size: 0.9rem;
-    }
-    .details-grid-inner strong {
-        color: var(--text-muted);
-        text-align: right;
-        font-weight: 400;
-    }
-
-    /* --- Content Section inside card --- */
-    .content-section {
-        margin-top: 1rem;
-        padding-top: 1rem;
-        border-top: 1px solid hsl(var(--border));
-        flex-grow: 1;
-        overflow-y: auto;
-        min-height: 0;
-    }
-    .plain-text-content {
-        white-space: pre-wrap;
-    }
-    .code-font,
-    pre {
-        font-family: "Courier New", Courier, monospace;
-        background-color: hsl(var(--background));
-        padding: 0.75rem;
-        border-radius: 4px;
-        font-size: 0.9em;
-        word-break: break-all;
-        white-space: pre-wrap;
-        height: 100%;
-        box-sizing: border-box;
-    }
-
-    .markdown-content :global(h1),
-    .markdown-content :global(h2),
-    .markdown-content :global(h3) {
-        color: var(--accent-color);
-        border-bottom: 1px solid hsl(var(--border));
-        padding-bottom: 0.3em;
-    }
-    .markdown-content :global(p) {
-        line-height: 1.6;
-    }
-    .markdown-content :global(a) {
-        color: #6ebff5;
-    }
-    .markdown-content :global(ul),
-    .markdown-content :global(ol) {
-        padding-left: 2em;
-    }
-    .markdown-content :global(li) {
-        margin-bottom: 0.5rem;
-    }
-    .markdown-content :global(blockquote) {
-        border-left: 4px solid var(--border-color);
-        padding-left: 1em;
-        margin-left: 0;
-        color: var(--text-muted);
-    }
-    .markdown-content :global(code) {
-        background-color: hsl(var(--accent) / 0.1);
-        padding: 0.2em 0.4em;
-        border-radius: 4px;
-        font-family: "Courier New", Courier, monospace;
-    }
-
-    /* --- Scrollbar --- */
-    .content-area::-webkit-scrollbar,
-    .content-section::-webkit-scrollbar {
-        width: 8px;
-    }
-    .content-area::-webkit-scrollbar-track,
-    .content-section::-webkit-scrollbar-track {
-        background: hsl(var(--background));
-        border-radius: 10px;
-    }
-    .content-area::-webkit-scrollbar-thumb,
-    .content-section::-webkit-scrollbar-thumb {
-        background: hsl(var(--border));
-        border-radius: 10px;
-    }
-    .content-area::-webkit-scrollbar-thumb:hover,
-    .content-section::-webkit-scrollbar-thumb:hover {
-        background: hsl(var(--muted-foreground));
-    }
-</style>
+        {/if}
+    </Dialog.Content>
+</Dialog.Root>

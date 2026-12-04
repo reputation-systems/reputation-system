@@ -89,11 +89,11 @@
     <div class="step-content">
         {#if currentStep === 1}
             <h4>Step 1: Choose Proof Standard</h4>
-            <label for="type-nft-select"
+            <label for="type-select"
                 >Opinion type<span class="required">*</span></label
             >
             <select
-                id="type-nft-select"
+                id="type-select"
                 class="input"
                 bind:value={type_id}
                 required

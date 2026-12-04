@@ -3,12 +3,14 @@
     Position,
     type NodeProps,
     Handle,
-    useSvelteFlow,
     type Connection,
   } from "@xyflow/svelte";
-  import { type ReputationProof } from "$lib/ReputationProof";
+  import Ellipsis from "lucide-svelte/icons/ellipsis";
+  import type { ReputationProof } from "$lib/ReputationProof";
   import { building_graph, data_store } from "$lib/store";
+  import { ClassBadge } from "$lib/components/ui/descriptor";
   import PointOneToAnother from "./point_to/PointOneToAnother.svelte";
+  import { openMenuFrom } from "../graphUtils";
   import { get } from "svelte/store";
 
   // --- Component Props and SvelteFlow hooks ---
@@ -16,34 +18,47 @@
   export let id: $$Props["id"];
   export let data: $$Props["data"];
   export let selected: $$Props["selected"] = undefined;
-  export let isConnectable: $$Props["isConnectable"] = undefined;
-  // ... other props are available but not used directly in this logic
+  export let isConnectable: $$Props["isConnectable"] = true;
   export let targetPosition: $$Props["targetPosition"] = undefined;
   export let sourcePosition: $$Props["sourcePosition"] = undefined;
-
-  const { viewport } = useSvelteFlow();
+  id;
+  isConnectable;
+  targetPosition;
+  sourcePosition;
 
   // --- Component State ---
   let showModal = false;
   // The proof data is passed in via the 'data' prop from the main graph component.
-  let proof: ReputationProof = data.proof;
+  let proof = data.proof as ReputationProof;
   // This will hold the information about the connection being made.
   let activeConnection: Connection | null = null;
   // This will be the ID of the object the new proof box will point to.
   let targetPointer: string | null = null;
 
-  // --- Computed State ---
-  // Determines if the content inside the node should be visible based on zoom level.
-  let showContent = false;
-  $: showContent = $viewport.zoom > 1.2;
+  // --- Descriptor data to show ---
+  $: first = proof.types?.[0];
+  $: known = !!first && first.formal !== "";
+  $: title = known ? first!.name : "Unknown type";
+  $: extra = Math.max(0, (proof.types?.length ?? 0) - 1);
+  $: kind = first?.isRepProof ? "proof-pointer" : "opinion";
+  $: owned = proof.can_be_spend;
+  $: shortProof = `${proof.token_id.slice(0, 8)}…${proof.token_id.slice(-4)}`;
+  $: label = `Proof ${title}${extra ? ` and ${extra} more types` : ""}, id ${proof.token_id.slice(0, 8)}, ${owned ? "yours" : "external"}. Enter opens the details.`;
+
+  let menuBtn: HTMLButtonElement;
 
   // --- Event Handlers ---
 
-  /**
-   * Opens the data panel when the node is double-clicked.
-   */
+  /** Opens the data panel (double-click or Enter). */
   function handleDblClick() {
     data_store.set(proof);
+  }
+
+  function handleKey(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleDblClick();
+    }
   }
 
   /**
@@ -59,7 +74,6 @@
     // Do not allow creating new connections while the graph is being built.
     if (activeConnection && !get(building_graph)) {
       // The target node's ID is expected in the format "type::id" (e.g., "proof::abc..." or "object::xyz...").
-      // We only need the ID part for the object pointer.
       const [targetType, targetId] = activeConnection.target.split("::");
 
       if (targetId) {
@@ -75,7 +89,14 @@
   }
 </script>
 
-<div class={proof.can_be_spend ? "customNode" : "customExternalNode"}>
+<div
+  class="proof-node relative w-[220px] rounded-lg border bg-[hsl(var(--node-bg))] text-foreground shadow-card
+    {owned
+    ? 'border-[hsl(var(--node-border))] border-l-4 border-l-primary'
+    : 'border-[hsl(var(--node-border))]'}
+    {selected ? 'ring-2 ring-[hsl(var(--ring))]' : ''}"
+  title={owned ? "Yours: you can spend from this proof" : "External proof"}
+>
   <Handle type="target" position={Position.Left} isConnectable />
   <Handle
     type="source"
@@ -84,15 +105,53 @@
     isConnectable={proof.can_be_spend}
   />
 
-  <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div class="node-content" on:dblclick={handleDblClick}>
-    <div class="node-title">{proof.token_id.substring(0, 10)}</div>
-    {#if showContent && proof.types && proof.types.length > 0}
-      <div class="token-id">
-        Types: {proof.types.map((t) => t.name).join(", ")}
-      </div>
-    {/if}
-  </div>
+  <button
+    type="button"
+    class="block w-full rounded-lg p-3 pr-9 text-left"
+    aria-label={label}
+    on:dblclick={handleDblClick}
+    on:keydown={handleKey}
+  >
+    <span class="flex items-center gap-1.5">
+      <span
+        class="min-w-0 flex-1 truncate text-sm font-semibold {known
+          ? ''
+          : 'text-muted-foreground'}">{title}</span
+      >
+      {#if extra > 0}
+        <span class="badge border-border bg-muted text-muted-foreground"
+          >+{extra}</span
+        >
+      {/if}
+    </span>
+    <span class="mt-1 flex items-center gap-1.5">
+      {#if known}<ClassBadge {kind} />{:else}
+        <span
+          class="badge border-dashed border-border text-muted-foreground"
+          >Not in your types</span
+        >
+      {/if}
+      {#if owned}
+        <span class="badge border-primary/40 bg-primary/15 text-amber-text"
+          >Yours</span
+        >
+      {/if}
+    </span>
+    <span class="mono-digest mt-1.5 block truncate text-muted-foreground"
+      >{first ? first.id.slice(0, 8) : ""} · {shortProof}</span
+    >
+  </button>
+
+  <button
+    bind:this={menuBtn}
+    type="button"
+    class="nodrag nopan absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+    aria-label="Actions for this proof"
+    aria-haspopup="menu"
+    on:click|stopPropagation={() => openMenuFrom(menuBtn)}
+  >
+    <Ellipsis class="h-4 w-4" aria-hidden="true" />
+  </button>
 </div>
 
 {#if showModal && activeConnection && targetPointer}
@@ -103,42 +162,3 @@
     object_to_assign={targetPointer}
   />
 {/if}
-
-<style>
-  .customNode,
-  .customExternalNode {
-    background: #2d2d2d;
-    padding: 10px 15px;
-    border-radius: 8px;
-    border: 1px solid #444;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-    width: 220px;
-    color: #e0e0e0;
-    font-family: monospace;
-    text-align: center;
-  }
-
-  .customNode {
-    border-left: 4px solid #007bff; /* Blue for spendable nodes */
-  }
-
-  .customExternalNode {
-    border-left: 4px solid #ff6347; /* Red/Tomato for external nodes */
-  }
-
-  .node-content {
-    cursor: pointer;
-  }
-
-  .node-title {
-    font-weight: bold;
-    font-size: 0.9rem;
-    margin-bottom: 5px;
-    color: #ffffff;
-  }
-
-  .token-id {
-    font-size: 0.75rem;
-    color: #888;
-  }
-</style>

@@ -5,7 +5,6 @@ import Tags from "lucide-svelte/icons/tags";
 import Share2 from "lucide-svelte/icons/share-2";
 import Search from "lucide-svelte/icons/search";
 import CirclePlus from "lucide-svelte/icons/circle-plus";
-import Sliders from "lucide-svelte/icons/sliders-horizontal";
 
 // Current view of the reputation app. The header (App.svelte) renders the
 // navigation and ReputationApp.svelte renders the view, so both read this store.
@@ -31,7 +30,6 @@ export const navItems: {
     { page: "graph", label: "Graph", icon: Share2, beta: true },
     { page: "search", label: "Search", icon: Search, beta: true },
     { page: "create", label: "Submit", icon: CirclePlus, beta: true },
-    { page: "settings", label: "Settings", icon: Sliders },
 ];
 
 // Document title per page.

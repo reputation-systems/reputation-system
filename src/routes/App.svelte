@@ -152,10 +152,12 @@
                         class="nav-tab"
                         class:active={$currentPage === item.page}
                         aria-current={$currentPage === item.page ? "page" : undefined}
+                        aria-label={item.label}
+                        title={item.label}
                         on:click={() => currentPage.set(item.page)}
                     >
                         <svelte:component this={item.icon} class="h-4 w-4" aria-hidden="true" />
-                        <span>{item.label}</span>
+                        <span class="nav-label">{item.label}</span>
                         {#if item.beta}
                             <span class="beta-badge" title="In development">beta</span>
                         {/if}
@@ -184,10 +186,11 @@
                 <Github class="h-[1.1rem] w-[1.1rem]" aria-hidden="true" />
             </a>
             <Button
-                variant="outline"
+                variant={$currentPage === "settings" ? "default" : "outline"}
                 size="icon-sm"
                 on:click={() => currentPage.set("settings")}
                 aria-label="Settings"
+                aria-current={$currentPage === "settings" ? "page" : undefined}
                 title="Settings"
             >
                 <Settings class="h-[1.1rem] w-[1.1rem]" aria-hidden="true" />
@@ -346,7 +349,7 @@
     }
 
     .navbar-content {
-        @apply container flex min-h-14 flex-wrap items-center gap-x-3 px-4 sm:min-h-16 sm:gap-x-4 sm:px-8;
+        @apply container flex min-h-14 flex-wrap items-center gap-x-3 px-4 sm:min-h-16 sm:gap-x-4 sm:px-8 md:flex-nowrap;
     }
 
     .logo-container {
@@ -368,17 +371,18 @@
         @apply hidden sm:inline;
     }
 
-    /* Below xl the tabs sit on their own scrollable row; a right-edge fade
-       signals more content. */
+    /* From md up the header is ONE row: brand, tabs, controls. Below xl only the
+       active tab keeps its label, so the row never wraps. Phones (< md) put the
+       tabs on their own scrollable row; a right-edge fade signals more content. */
     .main-nav {
         @apply order-last -mx-4 flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 pb-1;
         @apply sm:-mx-8 sm:w-[calc(100%+4rem)] sm:px-8;
-        @apply xl:order-none xl:mx-0 xl:w-auto xl:overflow-visible xl:px-0 xl:pb-0;
+        @apply md:order-none md:mx-0 md:w-auto md:overflow-visible md:px-0 md:pb-0;
         scrollbar-width: none;
         -webkit-mask-image: linear-gradient(to right, black calc(100% - 3rem), transparent);
         mask-image: linear-gradient(to right, black calc(100% - 3rem), transparent);
     }
-    @media (min-width: 1280px) {
+    @media (min-width: 768px) {
         .main-nav {
             -webkit-mask-image: none;
             mask-image: none;
@@ -391,7 +395,23 @@
 
     .nav-tab {
         @apply flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border-b-2 border-transparent px-3 py-1.5;
-        @apply text-sm font-medium text-muted-foreground transition-colors xl:min-h-10;
+        @apply text-sm font-medium text-muted-foreground transition-colors md:min-h-10;
+    }
+
+    @media (min-width: 768px) {
+        .nav-tab:not(.active) .nav-label,
+        .nav-tab:not(.active) .beta-badge {
+            @apply hidden xl:inline;
+        }
+        .nav-tab:not(.active) {
+            @apply px-2.5 xl:px-3;
+        }
+        .nav-tab .beta-badge {
+            @apply hidden xl:inline;
+        }
+        .nav-tab.active .beta-badge {
+            @apply hidden xl:inline;
+        }
     }
 
     .nav-tab:hover {

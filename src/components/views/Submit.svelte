@@ -25,7 +25,7 @@
 
     <!-- Both panels stay mounted so switching tabs keeps the form state. -->
     <div class="card-surface" role="tabpanel" id="panel-create" aria-labelledby="tab-create" hidden={mode !== "create"}>
-        <CreateProofWizard {connected} {types} />
+        <CreateProofWizard {connected} />
     </div>
     <div class="card-surface" role="tabpanel" id="panel-update" aria-labelledby="tab-update" hidden={mode !== "update"}>
         <UpdateProofWizard {proofs} {connected} />

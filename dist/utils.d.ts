@@ -5,7 +5,21 @@
  */
 export declare function hexToUtf8(hexString: string): string | null;
 export declare function hexToBytes(hexString: string | undefined | null): Uint8Array | null;
-export declare function hexOrUtf8ToBytes(value: string | null | undefined): Uint8Array;
+/**
+ * The object of an opinion (R5) as a caller gives it: the bytes, or a string in base 16 that
+ * is marked with `hex`. A plain string is not an object: the library does not guess whether
+ * a text is a base 16 value or UTF-8 (a text such as "cafe" is both).
+ */
+export type ObjectInput = Uint8Array | {
+    hex: string;
+};
+/** The bytes of an object. No object is an empty array. Throws if `hex` is not base 16. */
+export declare function objectToBytes(object: ObjectInput | null | undefined): Uint8Array;
+/**
+ * The object that a person typed in a form. For a type that points to a proof the text is the
+ * id of the proof, in base 16. For any other type the object is the UTF-8 bytes of the text.
+ */
+export declare function objectFromText(text: string, pointsToProof: boolean): ObjectInput;
 /**
  * Generates a PK proposition (R7 register format) from a wallet address.
  * @param wallet_pk The base58 encoded wallet address.

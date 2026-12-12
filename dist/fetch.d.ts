@@ -1,4 +1,5 @@
 import { type RPBox, type ReputationProof, type OpinionType } from "./ReputationProof.js";
+import { type ObjectInput } from "./utils.js";
 import { type ContentStore } from "./registers.js";
 type RegisterValue = {
     renderedValue: string;
@@ -30,10 +31,10 @@ type ApiBox = {
 export declare function getTimestampFromBlockId(explorerUri: string, blockId: string): Promise<number>;
 /**
  * Generic search function for boxes with specific R4 and R5 values.
- * `type_id` is the digest of the formal of the type (R4). `is_locked` is checked on the client:
+ * `type_id` is the digest of the formal of the type (R4). `object_pointer` is a Uint8Array or `{ hex }`; `content` as a Uint8Array is the exact R9. `is_locked` is checked on the client:
  * R6 is a pair of Booleans, and the explorer cannot filter by one of them.
  */
-export declare function searchBoxes(explorerUri: string, token_id?: string, type_id?: string, object_pointer?: string, is_locked?: boolean, polarization?: boolean, content?: string | object, owner_ergotree?: string, limit?: number, offset?: number): AsyncGenerator<ApiBox[]>;
+export declare function searchBoxes(explorerUri: string, token_id?: string, type_id?: string, object_pointer?: ObjectInput, is_locked?: boolean, polarization?: boolean, content?: string | object | Uint8Array, owner_ergotree?: string, limit?: number, offset?: number): AsyncGenerator<ApiBox[]>;
 export declare function updateReputationProofList(explorerUri: string, connected: boolean, availableTypes: Map<string, OpinionType>, search: string | null): Promise<Map<string, ReputationProof>>;
 /**
  * Retrieves all boxes (RPBox) associated with a specific ReputationProof.
@@ -48,6 +49,18 @@ export declare function getAllRPBoxesFromProof(proof: ReputationProof): RPBox[];
  * @returns The corresponding ReputationProof or 'undefined' if not found.
  */
 export declare function getReputationProofFromRPBox(box: RPBox, proofs: Map<string, ReputationProof>): ReputationProof | undefined;
+/**
+ * Finds the opinions of an id: the boxes of the given types that are in mode `id` and whose R9
+ * is the id. The type ids are the digests of the formals (R4). The explorer filters by one
+ * R4 at a time, so this makes one search for each type. A box is in the result only if its R6
+ * says mode `id`: a box in mode `inline` whose content is 32 bytes is not an opinion with that id.
+ * An opinion in mode `inline` is not found this way: read the opinions of the type and
+ * calculate the id of each one (`opinionId`).
+ * @param id The 32 bytes of the opinion id, or a string in base 16.
+ */
+export declare function fetchByOpinionId(explorerUri: string, type_ids: string[], id: Uint8Array | {
+    hex: string;
+}, availableTypes?: Map<string, OpinionType>, limit?: number): Promise<RPBox[]>;
 /**
  * Gets the content of the boxes of a proof that are in mode `id`, from a content store.
  * The store gives bytes by their digest, and a box uses them only if their digest is R9.

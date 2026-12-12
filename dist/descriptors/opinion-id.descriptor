@@ -1,0 +1,42 @@
+tags: opinion-id, opinion id, content id
+
+The id of an opinion: the digest of the bytes of its content, with the hash
+blake2b-256. An opinion type gives this id to its opinions with the line id of its
+formal, whose value is the id of this concept. The content of such a type holds the
+object. So one id is one object with one content: two opinions of one type with the same
+id say the same thing about the same object, and a reader adds their weights.
+
+The polarity, the amount and the lock of a box are not a part of the id. Two opinions with
+the same id and opposite polarities are a dispute about one claim, for example a result
+that one publisher says is true and another says is false.
+
+Another opinion names an opinion by its id. The id has 32 bytes, also when the content
+holds the ids of other opinions, so a chain of references does not grow. The id does not
+depend on a ledger. The id of a box is not a good reference: on Ergo, any party can add
+ERG to a box of a reputation proof, and then the box has a new id; and a box id is a
+value of one ledger.
+
+The type that names an opinion by its id gives the types of the opinions that it names.
+Two types can have opinions with the same content, and so with the same id. A reader that
+follows an id uses only the opinions of the types that the reference gives.
+
+A reader finds the opinions of an id in one of these ways:
+
+1. On a ledger whose protocol can hold the digest of the content in place of the content
+   (on Ergo, R9 in the mode id), that digest is the id: the reader asks for the boxes
+   with that digest.
+2. It gets the content from a source of bytes by their digest (for example an opinion of
+   the type file-source), and then asks for the boxes that hold that content.
+3. It reads the opinions of the type and calculates the id of each one.
+
+An application whose opinions other opinions name by their id publishes them in the mode
+id, so that the first way always finds them.
+
+=== formal
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23
+content=an opinion type that names this concept in its line id gives a content that holds the object of the opinion, so that the id gives the object and the content together
+equal=two opinions of one type with equal ids have the same object and the same content; each one gives its own ReputationOpinion.amount and its own ReputationOpinion.positive, which are not a part of the id; on a ledger, the lock of a box is not a part of the id
+ledger=on a ledger whose protocol can hold the digest of the content in place of the content, with the hash whose type is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8, that digest is the id
+name=opinion-id
+reference=an opinion that names another opinion by this id gives the types of the opinions that it names; a reader that follows the id uses only an opinion of one of these types
+value=the 32 bytes of the digest of the bytes of ReputationOpinion.content, with the hash whose type is 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8

@@ -1,7 +1,7 @@
 /**
  * Signer abstraction for reputation-system publish transactions.
  *
- * Historically every publish function (`create_opinion`, `create_profile`, …)
+ * Historically every publish function (`create_opinion`, `create_proof`, …)
  * reached for the browser-injected `ergo` global (Nautilus dApp connector) to
  * read the wallet address / UTXOs / height and to sign + submit. That hard-wired
  * the whole library to a browser with Nautilus installed and made it impossible

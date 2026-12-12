@@ -1,0 +1,24 @@
+tags: reputation-proof-id, proof id
+
+The id of a reputation proof: the bytes that name one proof. An opinion type whose line
+object has the id of this concept as its full value is about another reputation proof,
+for example an opinion of trust in that proof. A reader that calculates a reputation
+follows these objects to the proofs that they name, with a limit on the number of levels.
+
+This concept replaces the line object.kind=proof-id. That line was a label: a reader of
+the future does not know what proof-id means. An id of a concept is a term that it can
+read.
+
+The protocol of a proof gives its id. A ReputationProof that a node signs has the peer id
+of the node (Signed.Body.signer). A proof of the protocol ergo-reputation-proof has the id
+of its proof token: 32 bytes. An opinion names a proof of the same protocol as the proof
+that holds the opinion: a box on Ergo names a proof on Ergo, and a node names a node. So
+the bytes have one meaning, and the object needs no mark of the protocol.
+
+=== formal
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23
+ledger=for a proof of the protocol 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94c48808b4ef269afee0c14b61d98e536a7a63d64b56bb5293aeba5c41da084d, the id is the 32 bytes of the id of the proof token (the line box.token of that protocol)
+name=reputation-proof-id
+same=an opinion that names a proof by this id names a proof of the same protocol as the proof that holds the opinion
+signed=for a ReputationProof that a node signs, the id is the bytes of Signed.Body.signer of the Signed that holds it
+value=the bytes that name one reputation proof, in the form that the protocol of the proof gives

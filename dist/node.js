@@ -16,14 +16,14 @@
 export { NautilusSigner, SeedSigner, UnsignedSigner } from './signer.js';
 // --- Publish functions (signer-aware) ---
 export { create_opinion_with_signer, create_opinion_chained } from './create_opinion.js';
-export { create_profile_with_signer, create_profile_chained } from './create_profile.js';
+export { create_proof_with_signer, create_proof_chained } from './create_proof.js';
 // --- Read / fetch helpers ---
-export { searchBoxes, getTimestampFromBlockId, resolveProofContents, resolveBoxContent } from './fetch.js';
-export { fetchAllUserProfiles, fetchAllProfiles, convertToRPBox } from './profileFetch.js';
+export { searchBoxes, fetchByOpinionId, getTimestampFromBlockId, resolveProofContents, resolveBoxContent } from './fetch.js';
+export { fetchAllUserProofs, fetchAllProofs, convertToRPBox } from './proofFetch.js';
 // --- Derived contract constants (needed to build/search reputation boxes) ---
-export { explorer_uri, ergo_tree_address, ergo_tree, ergo_tree_hash, PROFILE_TOTAL_SUPPLY } from './envs.js';
+export { explorer_uri, ergo_tree_address, ergo_tree, ergo_tree_hash, PROOF_TOTAL_SUPPLY } from './envs.js';
 // --- Serializer / parsing utilities ---
-export { hexToBytes, hexToUtf8, hexOrUtf8ToBytes, serializedToRendered, stringToRendered, renderedToString, parseCollByteToHex, generate_pk_proposition, SString } from './utils.js';
+export { hexToBytes, hexToUtf8, objectToBytes, serializedToRendered, stringToRendered, renderedToString, parseCollByteToHex, generate_pk_proposition, SString } from './utils.js';
 // --- Descriptors and opinion types ---
-export { parseDescriptor, serializeDescriptor, formalDigest, formalValue, opinionTypeFromDescriptor, typeRegistry, unknownType, BUILTIN_TYPES, REPUTATION_PROFILE_TYPE_ID, PROOF_BY_TOKEN_TYPE_ID, PLAIN_TEXT_TYPE_ID, reputation_proof_descriptor, protocol_ergo_tree } from './descriptors.js';
+export { parseDescriptor, serializeDescriptor, formalDigest, formalValue, opinionTypeFromDescriptor, isProofPointer, hasOpinionId, opinionId, OPINION_ID_CONCEPT_ID, REPUTATION_PROOF_ID_CONCEPT_ID, OPINION_TYPE_CLASS_ID, BLAKE2B_256_HASH_TYPE_ID, typeRegistry, unknownType, BUILTIN_TYPES, PROOF_DESCRIPTION_TYPE_ID, PROOF_BY_TOKEN_TYPE_ID, PLAIN_TEXT_TYPE_ID, reputation_proof_descriptor, protocol_ergo_tree } from './descriptors.js';
 export { MAX_INLINE_CONTENT_BYTES, encodeContent, resolveContent, parseR6, r6Hex, digestOf } from './registers.js';

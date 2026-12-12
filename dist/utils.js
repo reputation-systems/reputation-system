@@ -45,16 +45,29 @@ export function hexToBytes(hexString) {
         return null;
     }
 }
-export function hexOrUtf8ToBytes(value) {
-    if (!value) {
+/** The bytes of an object. No object is an empty array. Throws if `hex` is not base 16. */
+export function objectToBytes(object) {
+    if (object === null || object === undefined)
         return new Uint8Array();
+    if (object instanceof Uint8Array)
+        return object;
+    if (typeof object !== "object" || typeof object.hex !== "string") {
+        throw new Error("The object must be a Uint8Array or { hex: string }.");
     }
-    const hexBytes = hexToBytes(value);
-    if (hexBytes) {
-        return hexBytes;
-    }
-    // fallback: utf-8
-    return new TextEncoder().encode(value);
+    if (object.hex === "")
+        return new Uint8Array();
+    const bytes = /^[0-9a-fA-F]*$/.test(object.hex) ? hexToBytes(object.hex) : null;
+    if (!bytes)
+        throw new Error(`The object is not a string in base 16: ${object.hex}`);
+    return bytes;
+}
+/**
+ * The object that a person typed in a form. For a type that points to a proof the text is the
+ * id of the proof, in base 16. For any other type the object is the UTF-8 bytes of the text.
+ */
+export function objectFromText(text, pointsToProof) {
+    const trimmed = text.trim();
+    return pointsToProof ? { hex: trimmed } : new TextEncoder().encode(trimmed);
 }
 /**
  * Generates a PK proposition (R7 register format) from a wallet address.

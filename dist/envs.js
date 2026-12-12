@@ -18,5 +18,5 @@ const reputationProofHash = hex.encode(sha256(reputationProofErgoTree.template))
 export const ergo_tree_address = reputationProofAddress;
 export const ergo_tree_hash = reputationProofHash;
 export const ergo_tree = reputationProofErgoTree.toHex();
-// The type of the reserve box (profile) is `reputation-profile`: see `REPUTATION_PROFILE_TYPE_ID` in ./descriptors
-export const PROFILE_TOTAL_SUPPLY = 99999999;
+// The type of the reserve box is `proof-description`: see `PROOF_DESCRIPTION_TYPE_ID` in ./descriptors
+export const PROOF_TOTAL_SUPPLY = 99999999;

@@ -30,19 +30,34 @@ export declare function serializeDescriptor(d: {
     prose: string;
     formal: string;
 }): string;
-/** The line of a formal that says the object of an opinion is the id of a proof token. */
-export declare const PROOF_POINTER_KEY = "object.kind";
-export declare const PROOF_POINTER_VALUE = "proof-id";
+/**
+ * The id of a descriptor of nodo has the form `<Hash.type>:<digest>` (celaut.proto). This is the
+ * Hash.type of blake2b-256, the hash that this library uses.
+ */
+export declare const BLAKE2B_256_HASH_TYPE_ID = "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
+/** Id of the class `opinion-type` (the line `class` of the formal of every opinion type). */
+export declare const OPINION_TYPE_CLASS_ID = "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2fa35594ec265ba309faa3a60dd83442646a2fc9c0300650eef442fd0d6365e2";
+/** Id of the concept `opinion-id`: a type that has it in its line `id` gives an id to its opinions. */
+export declare const OPINION_ID_CONCEPT_ID: string;
+/** Id of the concept `reputation-proof-id`: a type that has it in its line `object` points to a proof. */
+export declare const REPUTATION_PROOF_ID_CONCEPT_ID: string;
 /** True if the formal says that its object is the id of another proof (a proof pointer). */
 export declare function isProofPointer(formal: string): boolean;
-/** Makes an OpinionType from a descriptor of the class `opinion-type`. */
+/** True if the formal says that the opinions of its type have an opinion id (the line `id`). */
+export declare function hasOpinionId(formal: string): boolean;
+/**
+ * The id of an opinion: blake2b-256 of the bytes of its content, as 32 bytes. In mode id of
+ * the protocol ergo-reputation-proof, this is the R9 of the box.
+ */
+export declare function opinionId(content: Uint8Array): Uint8Array;
+/** Makes an OpinionType from a descriptor whose class is `opinion-type` (OPINION_TYPE_CLASS_ID). */
 export declare function opinionTypeFromDescriptor(d: Descriptor): OpinionType;
 /** The descriptor of the protocol: the contract, its registers and its rules. */
 export declare const reputation_proof_descriptor: Descriptor;
 /** The ErgoTree that the descriptor of the protocol gives (`contract.ergo_tree`). */
 export declare const protocol_ergo_tree: string;
-/** R4 of the reserve box (profile) of a reputation proof. */
-export declare const REPUTATION_PROFILE_TYPE_ID: string;
+/** R4 of the reserve box of a reputation proof: the opinion of the proof about itself. */
+export declare const PROOF_DESCRIPTION_TYPE_ID: string;
 /** R4 of an opinion of a proof about another proof. */
 export declare const PROOF_BY_TOKEN_TYPE_ID: string;
 /** R4 of an opinion about a text. */

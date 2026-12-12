@@ -1,7 +1,7 @@
 import { OutputBuilder, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress } from '@fleet-sdk/core';
 import { parse as sparse } from '@fleet-sdk/serializer';
 import { ergo_tree_address } from './envs.js';
-import { hexToBytes, hexOrUtf8ToBytes } from './utils.js';
+import { hexToBytes, objectToBytes } from './utils.js';
 import { buildRegisters, encodeContent } from './registers.js';
 import {} from './ReputationProof.js';
 /**
@@ -100,7 +100,7 @@ async function _build_update_opinion(explorerUri, opinion_box, polarization, con
     // Registers of the opinion box
     const opinion_registers = buildRegisters({
         type_id: opinion_box.type.id,
-        object: hexOrUtf8ToBytes(opinion_box.object_pointer),
+        object: objectToBytes({ hex: opinion_box.object_pointer }),
         locked: finalIsLocked,
         owner: propositionBytes,
         positive: finalPolarization,

@@ -1,10 +1,10 @@
 import {} from "./ReputationProof.js";
-import { hexToBytes, serializedToRendered, SString } from "./utils.js";
+import { hexToBytes, serializedToRendered, SString, objectToBytes } from "./utils.js";
 import { ergo_tree, ergo_tree_hash } from "./envs.js";
 import { ErgoAddress, SByte, SColl, SBool } from "@fleet-sdk/core";
-import { convertToRPBox } from "./profileFetch.js";
+import { convertToRPBox } from "./proofFetch.js";
+import { typeRegistry } from "./descriptors.js";
 import { parseR6, resolveContent } from "./registers.js";
-import { hexOrUtf8ToBytes } from "./utils.js";
 import { stringToBytes } from "@scure/base";
 const LIMIT_PER_PAGE = 100;
 /**
@@ -32,7 +32,7 @@ export async function getTimestampFromBlockId(explorerUri, blockId) {
 }
 /**
  * Generic search function for boxes with specific R4 and R5 values.
- * `type_id` is the digest of the formal of the type (R4). `is_locked` is checked on the client:
+ * `type_id` is the digest of the formal of the type (R4). `object_pointer` is a Uint8Array or `{ hex }`; `content` as a Uint8Array is the exact R9. `is_locked` is checked on the client:
  * R6 is a pair of Booleans, and the explorer cannot filter by one of them.
  */
 export async function* searchBoxes(explorerUri, token_id, type_id, object_pointer, is_locked, polarization, content, owner_ergotree, limit, offset = 0) {
@@ -40,8 +40,8 @@ export async function* searchBoxes(explorerUri, token_id, type_id, object_pointe
     if (type_id) {
         registers["R4"] = serializedToRendered(SColl(SByte, hexToBytes(type_id) ?? "").toHex());
     }
-    if (object_pointer) {
-        registers["R5"] = serializedToRendered(SColl(SByte, hexOrUtf8ToBytes(object_pointer) ?? "").toHex());
+    if (object_pointer && objectToBytes(object_pointer).length > 0) {
+        registers["R5"] = serializedToRendered(SColl(SByte, objectToBytes(object_pointer)).toHex());
     }
     // R6 is a pair (locked, id): the explorer cannot filter by one of its Booleans.
     // `is_locked` is checked on each box after the search.
@@ -56,8 +56,11 @@ export async function* searchBoxes(explorerUri, token_id, type_id, object_pointe
         registers["R8"] = serializedToRendered(SBool(polarization).toHex());
     }
     if (content) {
-        const raw_content = typeof (content) === "object" ? JSON.stringify(content) : content;
-        registers["R9"] = serializedToRendered(SColl(SByte, stringToBytes("utf8", raw_content)).toHex());
+        // Bytes are the exact R9 (for example the id of an opinion in mode id); text and JSON are UTF-8.
+        const bytes = content instanceof Uint8Array
+            ? content
+            : stringToBytes("utf8", typeof content === "object" ? JSON.stringify(content) : content);
+        registers["R9"] = serializedToRendered(SColl(SByte, bytes).toHex());
     }
     let currentOffset = offset;
     let totalYielded = 0;
@@ -137,7 +140,7 @@ export async function updateReputationProofList(explorerUri, connected, availabl
             // If search is NOT provided, and we are connected, maybe we want to see OUR proofs?
             // BUT, the 'all' flag was passed as 'true' in Search.svelte: updateReputationProofList(null, true, null).
             // So Search.svelte wants ALL proofs.
-            // Profile.svelte probably wants ONLY user proofs, but it uses fetchProfile separately.
+            // Profile.svelte probably wants ONLY user proofs, but it uses fetchProofById separately.
             // So updateReputationProofList seems to be used for "Explore" or "Search" which implies ALL.
             // So we probably don't need r7_filter unless we want to filter by "My Proofs" in search.
             // For now, I will assume we want ALL proofs if search is generic.
@@ -251,6 +254,38 @@ export function getAllRPBoxesFromProof(proof) {
  */
 export function getReputationProofFromRPBox(box, proofs) {
     return proofs.get(box.token_id);
+}
+/**
+ * Finds the opinions of an id: the boxes of the given types that are in mode `id` and whose R9
+ * is the id. The type ids are the digests of the formals (R4). The explorer filters by one
+ * R4 at a time, so this makes one search for each type. A box is in the result only if its R6
+ * says mode `id`: a box in mode `inline` whose content is 32 bytes is not an opinion with that id.
+ * An opinion in mode `inline` is not found this way: read the opinions of the type and
+ * calculate the id of each one (`opinionId`).
+ * @param id The 32 bytes of the opinion id, or a string in base 16.
+ */
+export async function fetchByOpinionId(explorerUri, type_ids, id, availableTypes = typeRegistry(), limit) {
+    const idBytes = objectToBytes(id);
+    if (idBytes.length !== 32) {
+        throw new Error(`An opinion id has 32 bytes. Got ${idBytes.length}.`);
+    }
+    const found = [];
+    for (const type_id of new Set(type_ids)) {
+        for await (const page of searchBoxes(explorerUri, undefined, type_id, undefined, undefined, undefined, idBytes, undefined, limit)) {
+            for (const box of page) {
+                // Not the digest of the content: the explorer matches R9 as bytes, mode inline is not an id.
+                if (parseR6(box.additionalRegisters.R6?.serializedValue)?.id !== true)
+                    continue;
+                const tokenId = box.assets?.[0]?.tokenId;
+                if (!tokenId)
+                    continue;
+                const rpbox = convertToRPBox(box, tokenId, availableTypes);
+                if (rpbox)
+                    found.push(rpbox);
+            }
+        }
+    }
+    return found;
 }
 /**
  * Gets the content of the boxes of a proof that are in mode `id`, from a content store.

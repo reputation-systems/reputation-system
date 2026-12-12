@@ -8,13 +8,13 @@ export declare function convertToRPBox(box: ApiBox, token_id: string | null, ava
 /**
  * Fetches all ReputationProof objects for the connected user.
  */
-export declare function fetchAllUserProfiles(explorerUri: string, is_self_defined: boolean | null | undefined, types: string[] | undefined, availableTypes: Map<string, OpinionType>, limit?: number, offset?: number): Promise<ReputationProof[]>;
+export declare function fetchAllUserProofs(explorerUri: string, is_self_defined: boolean | null | undefined, types: string[] | undefined, availableTypes: Map<string, OpinionType>, limit?: number, offset?: number): Promise<ReputationProof[]>;
 /**
  * Fetches ALL ReputationProof objects in the network (Global view).
  * Does not filter by R7.
  */
-export declare function fetchAllProfiles(explorerUri: string, is_self_defined: boolean | null | undefined, types: string[] | undefined, availableTypes: Map<string, OpinionType>, limit?: number, offset?: number): Promise<ReputationProof[]>;
+export declare function fetchAllProofs(explorerUri: string, is_self_defined: boolean | null | undefined, types: string[] | undefined, availableTypes: Map<string, OpinionType>, limit?: number, offset?: number): Promise<ReputationProof[]>;
 /**
  * Fetch a specific ReputationProof by its token ID.
  */
-export declare function fetchProfileById(explorerUri: string, tokenId: string): Promise<ReputationProof | null>;
+export declare function fetchProofById(explorerUri: string, tokenId: string): Promise<ReputationProof | null>;

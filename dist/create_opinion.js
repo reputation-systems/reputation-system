@@ -1,6 +1,6 @@
 import { OutputBuilder, SAFE_MIN_BOX_VALUE, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs.js';
-import { hexOrUtf8ToBytes, hexToBytes } from './utils.js';
+import { hexToBytes, objectToBytes } from './utils.js';
 import { buildRegisters, encodeContent } from './registers.js';
 import {} from './ReputationProof.js';
 import { NautilusSigner } from './signer.js';
@@ -57,7 +57,7 @@ async function _build_create_opinion(signer, explorerUri, token_amount, type_id,
     const encoded = await encodeContent(content, options);
     const new_registers = buildRegisters({
         type_id,
-        object: hexOrUtf8ToBytes(object_pointer),
+        object: objectToBytes(object_pointer),
         locked: is_locked,
         owner: propositionBytes,
         positive: polarization,
@@ -81,7 +81,7 @@ async function _build_create_opinion(signer, explorerUri, token_amount, type_id,
  * @param explorerUri The URI of the Ergo explorer to fetch box data.
  * @param token_amount The amount of the token for the new proof box.
  * @param type_id The id of the opinion type: the digest of its formal (R4).
- * @param object_pointer An optional pointer to the object being evaluated.
+ * @param object_pointer The object of the opinion (R5): a Uint8Array, or `{ hex }` for a string in base 16. No object is an empty R5.
  * @param polarization A boolean indicating the polarization of the opinion.
  * @param content The content associated with the opinion, can be an object or string.
  * @param is_locked A boolean indicating if the opinion is locked.
@@ -126,7 +126,7 @@ export async function create_opinion_with_signer(signer, explorerUri, token_amou
  * @param explorerUri The URI of the Ergo explorer to fetch box data.
  * @param token_amount The amount of the token for the new proof box.
  * @param type_id The id of the opinion type: the digest of its formal (R4).
- * @param object_pointer An optional pointer to the object being evaluated.
+ * @param object_pointer The object of the opinion (R5): a Uint8Array, or `{ hex }` for a string in base 16. No object is an empty R5.
  * @param polarization A boolean indicating the polarization of the opinion.
  * @param content The content associated with the opinion, can be an object or string.
  * @param is_locked A boolean indicating if the opinion is locked.

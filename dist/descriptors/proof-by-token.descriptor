@@ -1,26 +1,25 @@
 tags: proof-by-token, proof pointer
 
 An opinion of one reputation proof about another reputation proof. The object is the id
-of the proof token that the opinion is about. The weight of the box is the part of the
+of the proof that the opinion is about. The weight of the opinion is the part of the
 reputation of the first proof that the opinion gives to the second proof.
 
-A reader that computes a reputation follows the object: it gets the boxes of the proof
-that the object names, and counts their opinions with the weight of this box. The reader
+A reader that calculates a reputation follows the object: it gets the opinions of the
+proof that the object names, and counts them with the weight of this opinion. The reader
 decides how many levels it follows, so a loop of proofs does not make it run for ever.
 
 A positive opinion says that the first proof trusts the second proof. A negative opinion
 says that it does not.
 
-The line object.kind=proof-id of the formal says that the object is the id of a proof token:
-a reader finds the proofs that point to another proof by this line, not by the name of the type.
+The line object has the id of the concept reputation-proof-id as its full value. A reader
+finds the types that point to another proof by that line, not by the name of the type.
 
-The content is empty, or a UTF-8 text that says why the owner gives this opinion.
+The content is empty, or a text that says why the owner gives this opinion.
 
 === formal
 about=the trust of one reputation proof in another reputation proof: positive, it trusts it; negative, it does not
-class=opinion-type
-content=empty, or the UTF-8 bytes of a text that says why the owner gives this opinion
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2fa35594ec265ba309faa3a60dd83442646a2fc9c0300650eef442fd0d6365e2
+content=empty, or the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7c49d47cd0e6c95f4ad7101fb98ef1ba156502a2e17aa5085feacc5f25df44cb, of a text that says why the owner gives this opinion
 name=proof-by-token
-object=the bytes of the id of the proof token that the opinion is about
-object.kind=proof-id
-reader=a reader that follows the object limits the number of levels that it follows, and does not follow the id of its own proof token
+object=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a2192d9df53d57dca7f16d8225369e24c2d43d4f4b31835ab92bc7c7cd0132d4
+reader=a reader that follows the object limits the number of levels that it follows, and does not follow the id of its own proof

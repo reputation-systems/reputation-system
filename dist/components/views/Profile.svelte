@@ -1,10 +1,10 @@
 <script>import { createEventDispatcher, onDestroy } from "svelte";
-import { create_profile } from "../../create_profile";
+import { create_proof } from "../../create_proof";
 import { update_opinion } from "../../update_opinion";
 import { remove_opinion } from "../../remove_opinion";
 import { sacrifice_assets } from "../../sacrifice_assets";
-import { PROFILE_TOTAL_SUPPLY } from "../../envs";
-import { REPUTATION_PROFILE_TYPE_ID } from "../../descriptors";
+import { PROOF_TOTAL_SUPPLY } from "../../envs";
+import { PROOF_DESCRIPTION_TYPE_ID } from "../../descriptors";
 import { searchBoxes } from "../../fetch";
 import { types } from "../../store";
 import {
@@ -36,7 +36,7 @@ import LoaderCircle from "lucide-svelte/icons/loader-circle";
 import Wallet from "lucide-svelte/icons/wallet";
 import Lock from "lucide-svelte/icons/lock";
 import Fingerprint from "lucide-svelte/icons/fingerprint";
-import { convertToRPBox } from "../../profileFetch";
+import { convertToRPBox } from "../../proofFetch";
 import {
   calculate_reputation,
   total_burned_string,
@@ -46,7 +46,7 @@ export let reputationProof;
 export let userProfiles = [];
 export let connected;
 export let explorer_uri = "https://api.ergoplatform.com";
-export let profile_type_id = REPUTATION_PROFILE_TYPE_ID;
+export let profile_type_id = PROOF_DESCRIPTION_TYPE_ID;
 export let title = "Reputation Profile";
 export let showDidacticInfo = true;
 export let visibleTokenTypes = null;
@@ -428,9 +428,9 @@ async function handleCreateProfile() {
   isLoading = true;
   errorMessage = "";
   try {
-    const txId = await create_profile(
+    const txId = await create_proof(
       explorer_uri,
-      PROFILE_TOTAL_SUPPLY,
+      PROOF_TOTAL_SUPPLY,
       profile_type_id,
       "Anonymous"
     );

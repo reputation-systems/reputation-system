@@ -1,4 +1,5 @@
 import { TransactionBuilder } from '@fleet-sdk/core';
+import { type ObjectInput } from './utils.js';
 import { type ContentOptions } from './registers.js';
 import { type RPBox } from './ReputationProof.js';
 /**
@@ -27,7 +28,8 @@ export interface OutputConfig {
     /** Id of the opinion type: the digest of its formal (default: from first input box) */
     type_id?: string;
     /** Object pointer (default: from first input box) */
-    object_pointer?: string;
+    /** The object (R5): a Uint8Array or `{ hex }`. Default: the object of the first input box. */
+    object_pointer?: ObjectInput;
     /** Polarization: true = positive, false = negative (default: from first input) */
     polarization?: boolean;
     /** Content (default: null/empty). It goes in R9, or its digest goes in R9 in mode id. */
@@ -90,8 +92,8 @@ export interface OutputConfig {
  *     explorer_uri,
  *     [box1, box2],
  *     [
- *         { token_amount: 30, object_pointer: "target1" },
- *         { token_amount: 70, object_pointer: "target2" }
+ *         { token_amount: 30, object_pointer: { hex: "aa01" } },
+ *         { token_amount: 70, object_pointer: { hex: "bb02" } }
  *     ]
  * );
  * ```

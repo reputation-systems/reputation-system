@@ -286,9 +286,9 @@ async function _buildReputationProofs(
         boxesByTokenId.get(tokenId)!.push(box);
     }
 
-    const profilePromises = Array.from(boxesByTokenId.entries()).map(async ([tokenId, userBoxes]) => {
+    const proofPromises = Array.from(boxesByTokenId.entries()).map(async ([tokenId, userBoxes]) => {
         // Fetch detailed data for this token
-        const [emissionAmount, allProfileBoxes] = await Promise.all([
+        const [emissionAmount, allProofBoxes] = await Promise.all([
             fetchTokenEmissionAmount(explorerUri, tokenId),
             fetchAllBoxesByTokenId(explorerUri, tokenId)
         ]);
@@ -312,8 +312,8 @@ async function _buildReputationProofs(
 
         const uniqueTypeIds = new Set<string>();
 
-        // Process all boxes associated with this profile (token)
-        for (const box of allProfileBoxes) {
+        // Process all boxes associated with this proof (token)
+        for (const box of allProofBoxes) {
             const rpbox = convertToRPBox(box, tokenId, availableTypes);
             if (rpbox) {
                 proof.current_boxes.push(rpbox);
@@ -339,17 +339,17 @@ async function _buildReputationProofs(
         return proof;
     });
 
-    const results = await Promise.all(profilePromises);
-    const profiles = results.filter(p => p !== null) as ReputationProof[];
+    const results = await Promise.all(proofPromises);
+    const proofs = results.filter(p => p !== null) as ReputationProof[];
 
-    // Sort profiles by Total ERG Value (Burned/Locked)
-    profiles.sort((a, b) => {
+    // Sort proofs by Total ERG Value (Burned/Locked)
+    proofs.sort((a, b) => {
         const totalA = a.current_boxes.reduce((acc, box) => acc + BigInt(box.box.value), BigInt(0));
         const totalB = b.current_boxes.reduce((acc, box) => acc + BigInt(box.box.value), BigInt(0));
         return totalA > totalB ? -1 : totalA < totalB ? 1 : 0;
     });
 
-    return profiles;
+    return proofs;
 }
 
 // --- Exposed Functions ---
@@ -357,7 +357,7 @@ async function _buildReputationProofs(
 /**
  * Fetches all ReputationProof objects for the connected user.
  */
-export async function fetchAllUserProfiles(
+export async function fetchAllUserProofs(
     explorerUri: string,
     is_self_defined: boolean | null = null,
     types: string[] = [],
@@ -370,22 +370,22 @@ export async function fetchAllUserProfiles(
         if (!r7Data) return [];
 
         const { changeAddress, r7SerializedHex } = r7Data;
-        console.log(`Fetching profiles for User R7: ${r7SerializedHex}, Limit: ${limit}`);
+        console.log(`Fetching proofs for User R7: ${r7SerializedHex}, Limit: ${limit}`);
 
         const userBoxes = await fetchReputationBoxes(explorerUri, r7SerializedHex, is_self_defined, types, limit, offset);
 
         if (userBoxes.length === 0) return [];
 
-        const profiles = await _buildReputationProofs(
+        const proofs = await _buildReputationProofs(
             explorerUri,
             userBoxes,
             availableTypes,
             { address: changeAddress, serialized: r7SerializedHex }
         );
 
-        return profiles;
+        return proofs;
     } catch (error) {
-        console.error('Error fetching user profiles:', error);
+        console.error('Error fetching user proofs:', error);
         return [];
     }
 }
@@ -394,7 +394,7 @@ export async function fetchAllUserProfiles(
  * Fetches ALL ReputationProof objects in the network (Global view).
  * Does not filter by R7.
  */
-export async function fetchAllProfiles(
+export async function fetchAllProofs(
     explorerUri: string,
     is_self_defined: boolean | null = null,
     types: string[] = [],
@@ -403,23 +403,23 @@ export async function fetchAllProfiles(
     offset: number = 0
 ): Promise<ReputationProof[]> {
     try {
-        console.log(`Fetching ALL global profiles. Limit: ${limit}`);
+        console.log(`Fetching ALL global proofs. Limit: ${limit}`);
 
         // Pass null as r7SerializedHex to indicate global search
         const globalBoxes = await fetchReputationBoxes(explorerUri, null, is_self_defined, types, limit, offset);
 
         if (globalBoxes.length === 0) return [];
 
-        const profiles = await _buildReputationProofs(
+        const proofs = await _buildReputationProofs(
             explorerUri,
             globalBoxes,
             availableTypes
             // No known owner passed
         );
 
-        return profiles;
+        return proofs;
     } catch (error) {
-        console.error('Error fetching global profiles:', error);
+        console.error('Error fetching global proofs:', error);
         return [];
     }
 }
@@ -427,7 +427,7 @@ export async function fetchAllProfiles(
 /**
  * Fetch a specific ReputationProof by its token ID.
  */
-export async function fetchProfileById(
+export async function fetchProofById(
     explorerUri: string,
     tokenId: string
 ): Promise<ReputationProof | null> {
@@ -435,15 +435,15 @@ export async function fetchProfileById(
         const boxes = await fetchAllBoxesByTokenId(explorerUri, tokenId);
         if (boxes.length === 0) return null;
 
-        const profiles = await _buildReputationProofs(
+        const proofs = await _buildReputationProofs(
             explorerUri,
             boxes,
             typeRegistry() // Only the built-in types are known in this context
         );
 
-        return profiles.length > 0 ? profiles[0] : null;
+        return proofs.length > 0 ? proofs[0] : null;
     } catch (error) {
-        console.error(`Error fetching profile by ID ${tokenId}:`, error);
+        console.error(`Error fetching proof by ID ${tokenId}:`, error);
         return null;
     }
 }

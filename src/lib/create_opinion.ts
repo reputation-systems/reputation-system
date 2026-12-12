@@ -8,7 +8,7 @@ import {
     ErgoAddress
 } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs';
-import { hexOrUtf8ToBytes, hexToBytes } from './utils';
+import { hexToBytes, objectToBytes, type ObjectInput } from './utils';
 import { buildRegisters, encodeContent, type ContentOptions } from './registers';
 import { type RPBox } from '$lib/ReputationProof';
 import { type Signer, type SignerResult, NautilusSigner } from './signer';
@@ -23,7 +23,7 @@ async function _build_create_opinion(
     explorerUri: string,
     token_amount: number,
     type_id: string,
-    object_pointer: string | undefined,
+    object_pointer: ObjectInput | undefined,
     polarization: boolean,
     content: object | string | null,
     is_locked: boolean = false,
@@ -90,7 +90,7 @@ async function _build_create_opinion(
 
     const new_registers = buildRegisters({
         type_id,
-        object: hexOrUtf8ToBytes(object_pointer),
+        object: objectToBytes(object_pointer),
         locked: is_locked,
         owner: propositionBytes,
         positive: polarization,
@@ -119,7 +119,7 @@ async function _build_create_opinion(
  * @param explorerUri The URI of the Ergo explorer to fetch box data.
  * @param token_amount The amount of the token for the new proof box.
  * @param type_id The id of the opinion type: the digest of its formal (R4).
- * @param object_pointer An optional pointer to the object being evaluated.
+ * @param object_pointer The object of the opinion (R5): a Uint8Array, or `{ hex }` for a string in base 16. No object is an empty R5.
  * @param polarization A boolean indicating the polarization of the opinion.
  * @param content The content associated with the opinion, can be an object or string.
  * @param is_locked A boolean indicating if the opinion is locked.
@@ -132,7 +132,7 @@ export async function create_opinion(
     explorerUri: string,
     token_amount: number,
     type_id: string,
-    object_pointer: string | undefined,
+    object_pointer: ObjectInput | undefined,
     polarization: boolean,
     content: object | string | null,
     is_locked: boolean = false,
@@ -181,7 +181,7 @@ export async function create_opinion_with_signer(
     explorerUri: string,
     token_amount: number,
     type_id: string,
-    object_pointer: string | undefined,
+    object_pointer: ObjectInput | undefined,
     polarization: boolean,
     content: object | string | null,
     is_locked: boolean = false,
@@ -210,7 +210,7 @@ export async function create_opinion_with_signer(
  * @param explorerUri The URI of the Ergo explorer to fetch box data.
  * @param token_amount The amount of the token for the new proof box.
  * @param type_id The id of the opinion type: the digest of its formal (R4).
- * @param object_pointer An optional pointer to the object being evaluated.
+ * @param object_pointer The object of the opinion (R5): a Uint8Array, or `{ hex }` for a string in base 16. No object is an empty R5.
  * @param polarization A boolean indicating the polarization of the opinion.
  * @param content The content associated with the opinion, can be an object or string.
  * @param is_locked A boolean indicating if the opinion is locked.
@@ -221,7 +221,7 @@ export async function create_opinion_chained(
     explorerUri: string,
     token_amount: number,
     type_id: string,
-    object_pointer: string | undefined,
+    object_pointer: ObjectInput | undefined,
     polarization: boolean,
     content: object | string | null,
     is_locked: boolean = false,

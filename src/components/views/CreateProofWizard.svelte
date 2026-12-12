@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { create_profile } from "$lib/create_profile";
+    import { create_proof } from "$lib/create_proof";
     import { explorer_uri } from "$lib/store";
     import type { OpinionType } from "$lib/ReputationProof";
     import { currentPage } from "../../routes/navigation";
@@ -71,7 +71,7 @@
         }
 
         try {
-            const id = await create_profile(
+            const id = await create_proof(
                 $explorer_uri,
                 token_amount,
                 type_id,

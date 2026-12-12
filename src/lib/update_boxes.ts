@@ -8,7 +8,7 @@ import {
     ErgoAddress
 } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs';
-import { hexToBytes, hexOrUtf8ToBytes } from './utils';
+import { hexToBytes, objectToBytes, type ObjectInput } from './utils';
 import { buildRegisters, encodeContent, type ContentOptions } from './registers';
 import { type RPBox } from '$lib/ReputationProof';
 
@@ -42,7 +42,8 @@ export interface OutputConfig {
     type_id?: string;
 
     /** Object pointer (default: from first input box) */
-    object_pointer?: string;
+    /** The object (R5): a Uint8Array or `{ hex }`. Default: the object of the first input box. */
+    object_pointer?: ObjectInput;
 
     /** Polarization: true = positive, false = negative (default: from first input) */
     polarization?: boolean;
@@ -83,7 +84,7 @@ async function _build_update_boxes(
 
     // Must have at least one input (no minting)
     if (input_boxes.length === 0) {
-        throw new Error("At least one input box is required. Use create_profile for minting.");
+        throw new Error("At least one input box is required. Use create_proof for minting.");
     }
 
     // Must have at least one output
@@ -218,7 +219,7 @@ async function _build_update_boxes(
 
         // Resolve register values (use config or fallback to first input)
         const typeId = config.type_id ?? firstInput.type.id;
-        const objectPointer = config.object_pointer ?? firstInput.object_pointer;
+        const objectPointer = config.object_pointer ?? { hex: firstInput.object_pointer };
         const polarization = config.polarization ?? firstInput.polarization;
         const isLocked = config.is_locked ?? false;
 
@@ -231,7 +232,7 @@ async function _build_update_boxes(
         // Set registers
         const registers = buildRegisters({
             type_id: typeId,
-            object: hexOrUtf8ToBytes(objectPointer),
+            object: objectToBytes(objectPointer),
             locked: isLocked,
             owner: propositionBytes,
             positive: polarization,
@@ -301,8 +302,8 @@ async function _build_update_boxes(
  *     explorer_uri,
  *     [box1, box2],
  *     [
- *         { token_amount: 30, object_pointer: "target1" },
- *         { token_amount: 70, object_pointer: "target2" }
+ *         { token_amount: 30, object_pointer: { hex: "aa01" } },
+ *         { token_amount: 70, object_pointer: { hex: "bb02" } }
  *     ]
  * );
  * ```

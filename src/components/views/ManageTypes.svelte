@@ -6,8 +6,8 @@
         serializeDescriptor,
         formalValue,
         isProofPointer,
-        PROOF_POINTER_KEY,
-        PROOF_POINTER_VALUE,
+        OPINION_TYPE_CLASS_ID,
+        REPUTATION_PROOF_ID_CONCEPT_ID,
     } from "$lib/descriptors";
     import type { OpinionType } from "$lib/ReputationProof";
     import {
@@ -30,7 +30,8 @@
     // give context to a person and are not a part of the id.
     let newTags = "";
     let newProse = "";
-    let newFormal = "name=\nclass=opinion-type\nabout=\nobject=\ncontent=";
+    const FORMAL_TEMPLATE = `name=\nclass=${OPINION_TYPE_CLASS_ID}\nabout=\nobject=\ncontent=`;
+    let newFormal = FORMAL_TEMPLATE;
     let creationError = "";
     let creationSuccess: { name: string; id: string } | null = null;
 
@@ -63,18 +64,15 @@
         }
     })();
     $: known = preview.digest ? types.get(preview.digest) : undefined;
-    // A proof pointer is a line of the formal, so it is in the id and every reader sees it.
+    // A proof pointer is a line of the formal, so it is in the id and every reader sees it:
+    // its line object is the id of the concept reputation-proof-id.
     $: isPointer = isProofPointer(newFormal);
     function setPointer(on: boolean) {
-        const lines = newFormal
-            .split("\n")
-            .filter((l) => !l.startsWith(`${PROOF_POINTER_KEY}=`));
-        if (on) {
-            const line = `${PROOF_POINTER_KEY}=${PROOF_POINTER_VALUE}`;
-            const at = lines.findIndex((l) => l.startsWith("object="));
-            if (at < 0) lines.push(line);
-            else lines.splice(at + 1, 0, line);
-        }
+        const lines = newFormal.split("\n");
+        const value = on ? REPUTATION_PROOF_ID_CONCEPT_ID : "";
+        const at = lines.findIndex((l) => l.startsWith("object="));
+        if (at < 0) lines.push(`object=${value}`);
+        else lines[at] = `object=${value}`;
         newFormal = lines.join("\n");
     }
 
@@ -82,7 +80,7 @@
     // help to find the type.
     $: formalName = formalValue(newFormal, "name").trim();
     $: formalClass = preview.cls.trim();
-    $: classOk = formalClass === "opinion-type";
+    $: classOk = formalClass === OPINION_TYPE_CLASS_ID;
     // The id is shown when the formal says what the type is, not for the empty template.
     $: showId = !!preview.digest && !!formalName;
     $: canAdd = showId && classOk && !!newTags.trim() && !!newProse.trim();
@@ -105,7 +103,7 @@
             const type = registerType(descriptorText());
             creationSuccess = { name: type.name, id: type.id };
             newTags = newProse = "";
-            newFormal = "name=\nclass=opinion-type\nabout=\nobject=\ncontent=";
+            newFormal = FORMAL_TEMPLATE;
         } catch (e: any) {
             creationError = e.message || "The descriptor is not valid.";
         }
@@ -227,7 +225,7 @@
                             aria-describedby="type-formal-help{preview.error ? ' type-formal-error' : ''}"
                         ></textarea>
                         <p id="type-formal-help" class="help-text">
-                            Lines of <span class="font-mono">key=value</span>. Fill <span class="font-mono">name=</span>; the class is <span class="font-mono">opinion-type</span>. The id is the digest of this text.
+                            Lines of <span class="font-mono">key=value</span>. Fill <span class="font-mono">name=</span>; the class is the id of <span class="font-mono">opinion-type</span> (already in the template). The id is the digest of this text.
                         </p>
                         {#if preview.error}
                             <p id="type-formal-error" class="text-sm text-negative-text" role="alert">
@@ -250,7 +248,7 @@
                                 This is a proof pointer: the object is the id of another proof
                             </label>
                             <p id="is-rep-help" class="help-text">
-                                The reputation is computed by following the object to that proof. It adds the line object.kind=proof-id to the formal, so it is in the id and every reader sees it.
+                                The reputation is computed by following the object to that proof. It writes the id of the concept reputation-proof-id in the line object of the formal, so it is in the id and every reader sees it.
                             </p>
                         </div>
                     </div>
@@ -261,7 +259,7 @@
                             <DigestText value={preview.digest} head={12} tail={8} />
                             <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                                 <span>Class</span>
-                                <span class="badge bg-muted font-mono text-muted-foreground">{formalClass || "none"}</span>
+                                <span class="badge bg-muted font-mono text-muted-foreground">{formalClass === OPINION_TYPE_CLASS_ID ? "opinion-type" : formalClass || "none"}</span>
                                 <ClassBadge kind={isPointer ? "proof-pointer" : "opinion"} />
                             </div>
                         {:else}

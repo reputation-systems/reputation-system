@@ -8,7 +8,7 @@ import {
 } from '@fleet-sdk/core';
 import { parse as sparse } from '@fleet-sdk/serializer';
 import { ergo_tree_address } from './envs';
-import { hexToBytes, hexOrUtf8ToBytes } from './utils';
+import { hexToBytes, objectToBytes } from './utils';
 import { buildRegisters, encodeContent, type ContentOptions, type EncodedContent } from './registers';
 import { type RPBox } from '$lib/ReputationProof';
 
@@ -138,7 +138,7 @@ async function _build_update_opinion(
     // Registers of the opinion box
     const opinion_registers = buildRegisters({
         type_id: opinion_box.type.id,
-        object: hexOrUtf8ToBytes(opinion_box.object_pointer),
+        object: objectToBytes({ hex: opinion_box.object_pointer }),
         locked: finalIsLocked,
         owner: propositionBytes,
         positive: finalPolarization,

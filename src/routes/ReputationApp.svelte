@@ -2,7 +2,7 @@
     // app.css is imported once in +layout.svelte (template shell owns it).
     import { browser } from "$app/environment";
     import { onMount } from "svelte";
-    import { fetchAllUserProfiles } from "$lib/profileFetch";
+    import { fetchAllUserProofs } from "$lib/proofFetch";
     // Template wallet system: the center "Connect Wallet" button opens the
     // extension-selection modal (Nautilus / SAFEW / …) from wallet-svelte-component.
     // The App.svelte shell bridges its `walletConnected` into reputation's own
@@ -11,7 +11,7 @@
     import {
         connected,
         reputation_proof,
-        user_profiles,
+        user_proofs,
         proofs,
         types,
         address,
@@ -146,13 +146,13 @@
             // equals its own token id (assets[0].tokenId), of ANY type. The profile's
             // type is read from R4 of that self opinion (see _buildReputationProofs),
             // not restricted to a single type.
-            const allProfiles = await fetchAllUserProfiles(
+            const allProfiles = await fetchAllUserProofs(
                 $explorer_uri,
                 true, // is_self_defined: only self-pointing proofs (R5 === tokenId)
                 [], // types: no type restriction — any type qualifies
                 $types,
             );
-            user_profiles.set(allProfiles);
+            user_proofs.set(allProfiles);
             if (allProfiles.length > 0) {
                 reputation_proof.set(allProfiles[0]);
             } else {
@@ -298,7 +298,7 @@
             {:else if $currentPage === "profile"}
                 <Profile
                     reputationProof={$reputation_proof}
-                    userProfiles={$user_profiles}
+                    userProfiles={$user_proofs}
                     connected={$connected}
                     explorer_uri={$explorer_uri}
                     on:refresh={handleProfileRefresh}

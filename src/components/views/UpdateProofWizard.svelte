@@ -1,5 +1,6 @@
 <script lang="ts">
     import { create_opinion } from "$lib/create_opinion";
+    import { objectFromText } from "$lib/utils";
     import { explorer_uri } from "$lib/store";
     import type { RPBox, ReputationProof } from "$lib/ReputationProof";
     import { currentPage } from "../../routes/navigation";
@@ -107,7 +108,7 @@
                 $explorer_uri,
                 token_amount,
                 selectedProof.types[0].id,
-                object_to_assign,
+                objectFromText(object_to_assign, !!selectedProof.types[0].isRepProof),
                 !is_negative,
                 data,
                 is_locked,

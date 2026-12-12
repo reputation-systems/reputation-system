@@ -5,29 +5,37 @@ import {
     formalDigest,
     BUILTIN_TYPES,
     PLAIN_TEXT_TYPE_ID,
-    REPUTATION_PROFILE_TYPE_ID,
+    PROOF_DESCRIPTION_TYPE_ID,
     reputation_proof_descriptor,
     typeRegistry,
     opinionTypeFromDescriptor,
     isProofPointer,
+    hasOpinionId,
+    opinionId,
+    formalValue,
+    OPINION_ID_CONCEPT_ID,
+    REPUTATION_PROOF_ID_CONCEPT_ID,
+    OPINION_TYPE_CLASS_ID,
+    BLAKE2B_256_HASH_TYPE_ID,
     PROOF_BY_TOKEN_TYPE_ID,
 } from "$lib/descriptors";
+import { readFileSync } from "node:fs";
 import { encodeContent, parseR6, r6Hex, digestOf, resolveContent, MAX_INLINE_CONTENT_BYTES, type ContentStore } from "$lib/registers";
-import { convertToRPBox } from "$lib/profileFetch";
+import { convertToRPBox } from "$lib/proofFetch";
 import { SColl, SByte } from "@fleet-sdk/serializer";
-import { hexToBytes } from "$lib/utils";
+import { hexToBytes, uint8ArrayToHex } from "$lib/utils";
 
 describe("descriptors", () => {
     it("takes the id only from the formal: tags and prose do not change it", () => {
-        const a = "tags: a, b\n\nSome prose.\n\n=== formal\nclass=opinion-type\nname=a\n";
-        const b = "tags: other\n\nAnother prose.\nWith two lines.\n\n=== formal\nclass=opinion-type\nname=a\n";
+        const a = `tags: a, b\n\nSome prose.\n\n=== formal\nclass=${OPINION_TYPE_CLASS_ID}\nname=a\n`;
+        const b = `tags: other\n\nAnother prose.\nWith two lines.\n\n=== formal\nclass=${OPINION_TYPE_CLASS_ID}\nname=a\n`;
         expect(parseDescriptor(a).digest).to.equal(parseDescriptor(b).digest);
-        expect(parseDescriptor(a).digest).to.equal(formalDigest("class=opinion-type\nname=a"));
+        expect(parseDescriptor(a).digest).to.equal(formalDigest(`class=${OPINION_TYPE_CLASS_ID}\nname=a`));
     });
 
     it("gives the same id as nodo for the type plain-text", () => {
-        // Id of contract/descriptors/opinion_types/plain-text.descriptor in INDEX.md of nodo
-        expect(PLAIN_TEXT_TYPE_ID).to.equal("72a5128292bef6d9ac373c8f7c778c2816f386bd9d303ef006bad069296c863e");
+        // Digest of the id of contract/descriptors/opinion_types/plain-text.descriptor in INDEX.md of nodo
+        expect(PLAIN_TEXT_TYPE_ID).to.equal("e7bead0982c7d9b4b5815a12a4086137847e625df841f2df102d993feb526f45");
     });
 
     it("keeps tags and prose in the built-in types", () => {
@@ -35,9 +43,9 @@ describe("descriptors", () => {
             expect(t.tags.length).toBeGreaterThan(0);
             expect(t.prose.length).toBeGreaterThan(0);
             expect(t.id).to.match(/^[0-9a-f]{64}$/);
-            expect(t.formal).to.contain("class=opinion-type");
+            expect(t.formal).to.contain(`class=${OPINION_TYPE_CLASS_ID}`);
         }
-        expect(typeRegistry().get(REPUTATION_PROFILE_TYPE_ID)?.name).to.equal("reputation-profile");
+        expect(typeRegistry().get(PROOF_DESCRIPTION_TYPE_ID)?.name).to.equal("proof-description");
     });
 
     it("round-trips a descriptor file", () => {
@@ -125,21 +133,67 @@ describe("convertToRPBox", () => {
         expect(box.type.formal).to.equal("");
     });
 
-    it("tells a proof pointer from the line object.kind=proof-id of the formal, not from a flag", () => {
-        const plain = "tags: a\n\nP.\n\n=== formal\nclass=opinion-type\nname=a\nobject=text\n";
-        const pointer = "tags: a\n\nP.\n\n=== formal\nclass=opinion-type\nname=a\nobject=an id\nobject.kind=proof-id\n";
+    it("tells a proof pointer from the line object that is the id of reputation-proof-id", () => {
+        const plain = `tags: a\n\nP.\n\n=== formal\nclass=${OPINION_TYPE_CLASS_ID}\nname=a\nobject=text\n`;
+        const pointer = `tags: a\n\nP.\n\n=== formal\nclass=${OPINION_TYPE_CLASS_ID}\nname=a\nobject=${REPUTATION_PROOF_ID_CONCEPT_ID}\n`;
+        const label = `tags: a\n\nP.\n\n=== formal\nclass=${OPINION_TYPE_CLASS_ID}\nname=a\nobject=an id\nobject.kind=proof-id\n`;
         expect(isProofPointer(parseDescriptor(plain).formal)).to.equal(false);
         expect(isProofPointer(parseDescriptor(pointer).formal)).to.equal(true);
+        // the old label does not make a pointer, and the id has to be the full value of the line
+        expect(isProofPointer(parseDescriptor(label).formal)).to.equal(false);
+        expect(isProofPointer(`object=${REPUTATION_PROOF_ID_CONCEPT_ID} and more`)).to.equal(false);
+        expect(isProofPointer(`object=\nname=${REPUTATION_PROOF_ID_CONCEPT_ID}`)).to.equal(false);
         expect(opinionTypeFromDescriptor(parseDescriptor(pointer)).isRepProof).to.equal(true);
         expect(opinionTypeFromDescriptor(parseDescriptor(plain)).isRepProof).to.equal(false);
         // the line is in the formal, so it changes the id
         expect(parseDescriptor(pointer).digest).to.not.equal(parseDescriptor(plain).digest);
     });
 
+    it("tells a type with an opinion id from the line id", () => {
+        expect(hasOpinionId(`id=${OPINION_ID_CONCEPT_ID}\nname=a`)).to.equal(true);
+        expect(hasOpinionId("id=something else\nname=a")).to.equal(false);
+        expect(hasOpinionId(`object=${OPINION_ID_CONCEPT_ID}`)).to.equal(false);
+        expect(hasOpinionId("name=a")).to.equal(false);
+    });
+
+    it("gives the ids of the concepts from the digests of their descriptors", () => {
+        const proofId = parseDescriptor(readFileSync("src/lib/descriptors/reputation-proof-id.descriptor", "utf8"));
+        const opinionIdD = parseDescriptor(readFileSync("src/lib/descriptors/opinion-id.descriptor", "utf8"));
+        expect(REPUTATION_PROOF_ID_CONCEPT_ID).to.equal(`${BLAKE2B_256_HASH_TYPE_ID}:${proofId.digest}`);
+        expect(OPINION_ID_CONCEPT_ID).to.equal(`${BLAKE2B_256_HASH_TYPE_ID}:${opinionIdD.digest}`);
+        // the descriptors name the class concept and the hash by the same ids
+        expect(proofId.class.startsWith(`${BLAKE2B_256_HASH_TYPE_ID}:`)).to.equal(true);
+        // proof-by-token names the concept of the proof id in its line object
+        expect(formalValue(parseDescriptor(readFileSync("src/lib/descriptors/proof-by-token.descriptor", "utf8")).formal, "object"))
+            .to.equal(REPUTATION_PROOF_ID_CONCEPT_ID);
+        // the class of every built-in type is the id of opinion-type
+        for (const t of BUILTIN_TYPES) expect(formalValue(t.formal, "class")).to.equal(OPINION_TYPE_CLASS_ID);
+    });
+
+    it("calculates the id of an opinion as blake2b-256 of the bytes of its content", () => {
+        const content = new TextEncoder().encode("hello");
+        const id = opinionId(content);
+        expect(id).to.be.instanceOf(Uint8Array);
+        expect(id.length).to.equal(32);
+        expect(uint8ArrayToHex(id)).to.equal(formalDigest("hello"));
+        expect(uint8ArrayToHex(id)).to.equal(digestOf(content));
+        // the same bytes give the same id; one byte more gives another id
+        expect(uint8ArrayToHex(opinionId(new TextEncoder().encode("hello")))).to.equal(uint8ArrayToHex(id));
+        expect(uint8ArrayToHex(opinionId(new TextEncoder().encode("hello!")))).to.not.equal(uint8ArrayToHex(id));
+        // an empty content has an id too
+        expect(opinionId(new Uint8Array()).length).to.equal(32);
+    });
+
+    it("tells the proof-description type from the other types", () => {
+        const t = typeRegistry().get(PROOF_DESCRIPTION_TYPE_ID)!;
+        expect(t.name).to.equal("proof-description");
+        expect(t.isRepProof).to.equal(false);
+    });
+
     it("marks the built-in proof-by-token as a proof pointer and the other built-ins as not", () => {
         const byId = (id: string) => BUILTIN_TYPES.find((t) => t.id === id)!;
         expect(byId(PROOF_BY_TOKEN_TYPE_ID).isRepProof).to.equal(true);
         expect(byId(PLAIN_TEXT_TYPE_ID).isRepProof).to.equal(false);
-        expect(byId(REPUTATION_PROFILE_TYPE_ID).isRepProof).to.equal(false);
+        expect(byId(PROOF_DESCRIPTION_TYPE_ID).isRepProof).to.equal(false);
     });
 });

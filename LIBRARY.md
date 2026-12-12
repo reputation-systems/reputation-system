@@ -1,11 +1,11 @@
 # Ergo Reputation System Library
 
-This library provides the core logic and functions for interacting with the Ergo Reputation System. It handles profile creation, opinion management, asset sacrifice, and data fetching from the blockchain.
+This library provides the core logic and functions for interacting with the Ergo Reputation System. It handles proof creation, opinion management, asset sacrifice, and data fetching from the blockchain.
 
 ## Core Types
 
 ### `ReputationProof`
-Represents a complete reputation profile, identified by a unique token ID.
+Represents a complete reputation proof, identified by a unique token ID.
 ```typescript
 interface ReputationProof {
     token_id: string;
@@ -30,7 +30,7 @@ interface RPBox {
     type: OpinionType;
     token_id: string;
     token_amount: number;
-    object_pointer: string; // R5: points to self (profile) or an object (opinion)
+    object_pointer: string; // R5, in base 16: the id of the proof itself (reserve box) or the object of the opinion
     is_locked: boolean;     // R6, first Boolean: true if the box is locked
     polarization: boolean;  // R8: true for positive, false for negative
     content_mode: 'inline' | 'id'; // R6, second Boolean: R9 is the content, or its digest
@@ -49,7 +49,7 @@ interface OpinionType {
     tags: string[];
     prose: string;
     formal: string;
-    isRepProof: boolean; // the formal has the line object.kind=proof-id: the object is the id of another proof token
+    isRepProof: boolean; // the line object of the formal is REPUTATION_PROOF_ID_CONCEPT_ID: the object is the id of another proof
 }
 ```
 
@@ -67,12 +67,12 @@ interface ContentOptions {
 ```
 
 ### `OutputConfig`
-Configuration for creating or updating boxes via `update_boxes`.
+Configuration for creating or updating boxes via `update_boxes`. `ObjectInput` is `Uint8Array | { hex: string }`.
 ```typescript
 interface OutputConfig {
     token_amount: number;
     type_id?: string;
-    object_pointer?: string;
+    object_pointer?: ObjectInput;  // Uint8Array or { hex }. Default: the object of the first input box
     polarization?: boolean;
     content?: object | string | null;
     content_mode?: 'inline' | 'id' | 'auto';
@@ -86,15 +86,15 @@ interface OutputConfig {
 
 ## Functions
 
-### Profile & Opinion Management
+### Proof & Opinion Management
 
-#### `create_profile`
-Creates a new reputation profile by minting a new reputation token.
+#### `create_proof`
+Creates a new reputation proof by minting a new proof token. The reserve box has the type `proof-description` (R4) by default.
 ```typescript
-async function create_profile(
+async function create_proof(
     explorerUri: string,
     total_supply: number,
-    type_id: string,   // use REPUTATION_PROFILE_TYPE_ID for the reserve box
+    type_id: string = PROOF_DESCRIPTION_TYPE_ID,   // R4 of the reserve box
     content: object | string | null = null,
     sacrified_erg: bigint = 0n,
     sacrified_tokens: { tokenId: string; amount: bigint }[] = [],
@@ -110,7 +110,7 @@ async function create_opinion(
     explorerUri: string,
     token_amount: number,
     type_id: string,
-    object_pointer: string | undefined,
+    object_pointer: ObjectInput | undefined,   // Uint8Array or { hex: string }; no guess between hex and UTF-8
     polarization: boolean,
     content: object | string | null,
     is_locked: boolean = false,
@@ -171,10 +171,10 @@ async function update_boxes(
 
 ### Data Fetching
 
-#### `fetchAllUserProfiles`
-Fetches all reputation profiles for the connected user.
+#### `fetchAllUserProofs`
+Fetches all reputation proofs for the connected user.
 ```typescript
-async function fetchAllUserProfiles(
+async function fetchAllUserProofs(
     explorerUri: string,
     is_self_defined: boolean | null = null,
     types: string[] = [],
@@ -182,13 +182,13 @@ async function fetchAllUserProfiles(
 ): Promise<ReputationProof[]>
 ```
 
-#### `fetchProfileById`
+#### `fetchProofById`
 Fetches a complete `ReputationProof` by its token ID.
 
-This function retrieves all unspent boxes associated with the specified reputation token, reconstructs the full profile, and returns it as a `ReputationProof` object.
+This function retrieves all unspent boxes associated with the specified reputation token, reconstructs the full proof, and returns it as a `ReputationProof` object.
 
 ```typescript
-async function fetchProfileById(
+async function fetchProofById(
     explorerUri: string,
     tokenId: string
 ): Promise<ReputationProof | null>
@@ -196,31 +196,31 @@ async function fetchProfileById(
 
 **Parameters:**
 - `explorerUri`: Base URL of the Ergo Explorer API.
-- `tokenId`: The reputation profile token ID.
+- `tokenId`: The proof token ID.
 
 **Returns:**
-- A fully reconstructed `ReputationProof` object if the profile exists.
-- `null` if no profile is found or an error occurs.
+- A fully reconstructed `ReputationProof` object if the proof exists.
+- `null` if no proof is found or an error occurs.
 
 **Example:**
 ```typescript
-const profile = await fetchProfileById(
+const proof = await fetchProofById(
     explorer_uri,
     "9f8b6e2a4d7c..."
 );
 
-if (profile) {
-    console.log("Profile owner:", profile.owner_ergotree);
-    console.log("Reputation boxes:", profile.current_boxes.length);
-    console.log("Total supply:", profile.total_amount);
+if (proof) {
+    console.log("Proof owner:", proof.owner_ergotree);
+    console.log("Reputation boxes:", proof.current_boxes.length);
+    console.log("Total supply:", proof.total_amount);
 }
 ```
 
 **Notes:**
 - Fetches all unspent boxes associated with the provided token ID.
-- Reconstructs the profile using the same logic as `fetchAllUserProfiles` and `fetchAllProfiles`.
+- Reconstructs the proof using the same logic as `fetchAllUserProofs` and `fetchAllProofs`.
 - Type metadata is available only for the formals that the library knows (`typeRegistry`). A box of a type that it does not know gets the type "Unknown Type", and a reader does not use it.
-- Returns the first reconstructed profile, since all boxes associated with a token belong to the same reputation proof.
+- Returns the first reconstructed proof, since all boxes associated with a token belong to the same reputation proof.
 
 #### `updateReputationProofList`
 Searches and updates a list of reputation proofs based on a search term.
@@ -234,7 +234,19 @@ async function updateReputationProofList(
 ```
 
 #### Types and descriptors
-`typeRegistry(...lists)` gives a `Map<string, OpinionType>` with the built-in types (`reputation-profile`, `proof-by-token`, `plain-text`) and the types that you add. `parseDescriptor(text)` reads a descriptor file (tags, prose and formal) and gives its `digest`. `opinionTypeFromDescriptor(descriptor)` makes an `OpinionType` from it; its `isRepProof` is true only if the formal has the line `object.kind=proof-id` (`isProofPointer(formal)` tells it). `registerType(text)` adds a type to the store of the web application (and keeps it in the browser). `REPUTATION_PROFILE_TYPE_ID`, `PROOF_BY_TOKEN_TYPE_ID` and `PLAIN_TEXT_TYPE_ID` are the ids of the built-in types.
+`typeRegistry(...lists)` gives a `Map<string, OpinionType>` with the built-in types (`proof-description`, `proof-by-token`, `plain-text`) and the types that you add. `parseDescriptor(text)` reads a descriptor file (tags, prose and formal) and gives its `digest`. `opinionTypeFromDescriptor(descriptor)` makes an `OpinionType` from it; its `isRepProof` is true only if the line `object` of the formal is `REPUTATION_PROOF_ID_CONCEPT_ID` (`isProofPointer(formal)` tells it). `hasOpinionId(formal)` tells if the line `id` is `OPINION_ID_CONCEPT_ID`, and `opinionId(content)` gives the id of an opinion: the blake2b-256 digest of its content. `OPINION_TYPE_CLASS_ID` is the id of the class that the line `class` of a type has. `registerType(text)` adds a type to the store of the web application (and keeps it in the browser). `PROOF_DESCRIPTION_TYPE_ID`, `PROOF_BY_TOKEN_TYPE_ID` and `PLAIN_TEXT_TYPE_ID` are the ids of the built-in types.
+
+#### `fetchByOpinionId`
+Finds the opinions of an id: the boxes of the given types, in mode `id`, whose R9 is the id (32 bytes, or `{ hex }`). It makes one search for each type. An opinion in mode `inline` is not found this way: read the opinions of the type and calculate `opinionId` of each content.
+```typescript
+async function fetchByOpinionId(
+    explorerUri: string,
+    type_ids: string[],
+    id: Uint8Array | { hex: string },
+    availableTypes: Map<string, OpinionType> = typeRegistry(),
+    limit?: number
+): Promise<RPBox[]>
+```
 
 #### `resolveBoxContent` / `resolveProofContents`
 Get the content of the boxes in mode `id` from a `ContentStore`. A box uses the bytes of a store only if their digest is R9.
@@ -250,10 +262,10 @@ async function* searchBoxes(
     explorerUri: string,
     token_id?: string,
     type_id?: string,     // digest of the formal of the type (R4)
-    object_pointer?: string,
+    object_pointer?: ObjectInput,   // Uint8Array or { hex }
     is_locked?: boolean,  // filtered on the client: R6 is a pair and the explorer cannot filter it
     polarization?: boolean,
-    content?: string | object,
+    content?: string | object | Uint8Array,   // text and JSON are UTF-8; bytes are the exact R9
     owner_ergotree?: string,
     limit?: number,
     offset: number = 0

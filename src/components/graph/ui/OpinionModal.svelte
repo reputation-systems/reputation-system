@@ -3,6 +3,7 @@
   // UpdateProofModal and PointOneTo* are thin wrappers around it.
   import type { RPBox, ReputationProof } from "$lib/ReputationProof";
   import { create_opinion } from "$lib/create_opinion";
+  import { objectFromText } from "$lib/utils";
   import { explorer_uri, proofs } from "$lib/store";
   import { web_explorer_uri_tx } from "$lib/common/store";
   import {
@@ -76,7 +77,7 @@
         $explorer_uri,
         token_amount,
         typeId,
-        object_to_assign,
+        objectFromText(object_to_assign, !!chosenType?.isRepProof),
         !negative, // polarization
         data,
         is_locked,

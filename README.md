@@ -37,7 +37,7 @@ An older version of the system used a second contract ("Digital Public Good") fo
 
 ### 2.1. Opinion types
 
-A type is a **descriptor** of the class `opinion-type`. A descriptor has three parts: the **tags**, the **prose** and the **formal**. Only the formal gives the identity of the type: its id is the blake2b-256 digest of the formal. The tags and the prose give context to people and are not a part of the id.
+A type is a **descriptor** whose line `class` is the id of the class `opinion-type` (`OPINION_TYPE_CLASS_ID`). A descriptor has three parts: the **tags**, the **prose** and the **formal**. Only the formal gives the identity of the type: its id is the blake2b-256 digest of the formal. The tags and the prose give context to people and are not a part of the id.
 
 The `R4` register of a box holds the 32 bytes of that digest. Any type can go on the ledger with no deployment. A reader maps `R4` to a type with the formals that it knows. A reader that does not know the formal of an `R4` does not use the opinion. A change to the formal of a type gives another `R4`.
 
@@ -45,8 +45,8 @@ The library has these types, with their descriptors in `src/lib/descriptors/`:
 
 | Type | Use |
 | --- | --- |
-| `reputation-profile` | The reserve box of a proof (see 2.3). |
-| `proof-by-token` | An opinion of one proof about another proof. The object is a proof token id. |
+| `proof-description` | An opinion of a proof about itself: the description that its owner gives. The reserve box holds it (see 2.3). |
+| `proof-by-token` | An opinion of one proof about another proof. Its line `object` is the id of the concept `reputation-proof-id`, so the object is a proof id. |
 | `plain-text` | An opinion about a text. It has the same id as the descriptor in `nodo`. |
 
 An application keeps the descriptors of its own types in its own repository, and gives them to the library with `typeRegistry(...)` or `registerType(...)`. The "Types" view of the web application shows the known types, and lets the user add a type from a descriptor.
@@ -75,15 +75,24 @@ The proof is a token. Each box of the proof holds the proof token as its first t
 
 **Searching.** The explorer search (`POST /api/v1/boxes/unspent/search`) matches R4, R5 and R8 by their value. R6 is one value, a pair, so the explorer cannot filter by `locked` or by `id` alone: the library filters these on the client.
 
+### 2.2.1. Ids of concepts, proof pointers and opinion ids
+
+A formal names a concept by its id, `<Hash.type>:<digest>` (the ids of `nodo`). The library has two:
+
+- `REPUTATION_PROOF_ID_CONCEPT_ID`: if the line `object` of a formal is this id, the object of the opinions of the type is the id of a proof. `isProofPointer(formal)` tells it. A reader does not use a label or the name of a type for this.
+- `OPINION_ID_CONCEPT_ID`: if the line `id` of a formal is this id, the opinions of the type have an id. `hasOpinionId(formal)` tells it. The id of an opinion is the blake2b-256 digest of the bytes of its content: `opinionId(content: Uint8Array)`. In mode `id`, R9 is this id, and `fetchByOpinionId(explorerUri, type_ids, id)` finds the boxes of the given types whose R9 is the id.
+
+**The object of an opinion.** The functions that write or search R5 (`create_opinion`, `update_boxes`, `searchBoxes`, `fetchByOpinionId`) take the object as a `Uint8Array`, or as `{ hex: "..." }` for a string in base 16. They do not guess whether a string is base 16 or UTF-8: a text such as `cafe` is both. A plain string is an error.
+
 ### 2.3. The reserve box
 
-A box whose R5 is the proof token id is a **reserve box**. It holds the tokens that the owner did not give to an opinion. The library makes it with the type `reputation-profile` (`REPUTATION_PROFILE_TYPE_ID`). Its content is the profile text of the owner.
+A box whose R5 is the proof token id is a **reserve box**. It holds the tokens that the owner did not give to an opinion. `create_proof` makes it with the type `proof-description` (`PROOF_DESCRIPTION_TYPE_ID`) as R4: the box holds an opinion of the proof about itself. Its content is the description of the proof that its owner writes (the web application shows it as the profile of the owner).
 
 ---
 
 ## 3. System Interaction Flow
 
-1. **Creating a proof**: the owner mints the proof token in a reserve box (`create_profile`).
+1. **Creating a proof**: the owner mints the proof token in a reserve box (`create_proof`).
 2. **Choosing a type**: any opinion type goes on the ledger with no deployment. The publisher takes the digest of its formal for R4.
 3. **Giving an opinion**: the owner moves a part of the weight from the reserve box to a new box with R4, R5, R8 and R9 (`create_opinion`). With `locked`, the opinion cannot be changed after.
 4. **Sustaining the system**: community members top up boxes with ERG to keep them alive, with no help from the owner.

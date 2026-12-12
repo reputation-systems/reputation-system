@@ -17,7 +17,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { stringToBytes } from "@scure/base";
 import { hexToBytes } from "$lib/utils";
-import { REPUTATION_PROFILE_TYPE_ID, protocol_ergo_tree } from "$lib/descriptors";
+import { PROOF_DESCRIPTION_TYPE_ID, protocol_ergo_tree } from "$lib/descriptors";
 
 // --- Auxiliary Serialization Functions (similar to utils.ts) ---
 
@@ -49,7 +49,7 @@ describe("Reputation Proof Contract Tests", () => {
   
   let reputationProofContract: Party;
   // R4 is the digest of the formal of a type: no NFT, no data input.
-  const typeId = REPUTATION_PROFILE_TYPE_ID;
+  const typeId = PROOF_DESCRIPTION_TYPE_ID;
 
   // Generate unique 64-char hex token IDs to avoid encoding issues
   function generateTokenId(seed: string): string {

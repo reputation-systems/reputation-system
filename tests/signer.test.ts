@@ -37,7 +37,7 @@ import * as path from "path";
 import { stringToBytes } from "@scure/base";
 import { hexToBytes } from "$lib/utils";
 import { create_opinion_with_signer } from "$lib/create_opinion";
-import { REPUTATION_PROFILE_TYPE_ID, PLAIN_TEXT_TYPE_ID } from "$lib/descriptors";
+import { PROOF_DESCRIPTION_TYPE_ID, PLAIN_TEXT_TYPE_ID } from "$lib/descriptors";
 import { r6Hex, digestOf, type ContentStore } from "$lib/registers";
 import { SeedSigner, UnsignedSigner, type Signer, type SignerResult } from "$lib/signer";
 
@@ -102,7 +102,7 @@ describe("Signer abstraction", () => {
       value: SAFE_MIN_BOX_VALUE,
       assets: [{ tokenId: reputationTokenId, amount: 1000n }],
       additionalRegisters: {
-        R4: SColl(SByte, hexToBytes(REPUTATION_PROFILE_TYPE_ID) ?? "").toHex(),
+        R4: SColl(SByte, hexToBytes(PROOF_DESCRIPTION_TYPE_ID) ?? "").toHex(),
         R5: SColl(SByte, hexToBytes(reputationTokenId) ?? "").toHex(),
         R6: r6Hex(false, false),
         R7: getR7(creator),
@@ -130,7 +130,7 @@ describe("Signer abstraction", () => {
         transactionId: mainProofBox.transactionId,
       },
       box_id: mainProofBox.boxId,
-      type: { id: REPUTATION_PROFILE_TYPE_ID },
+      type: { id: PROOF_DESCRIPTION_TYPE_ID },
       token_id: reputationTokenId,
       token_amount: 1000,
       object_pointer: reputationTokenId,
@@ -147,7 +147,7 @@ describe("Signer abstraction", () => {
       "https://api.ergoplatform.com",
       10, // token_amount for the new opinion
       typeId,
-      "skill-object-pointer",
+      new TextEncoder().encode("skill-object-pointer"),
       true,
       { rating: "great skill", source_hash: "abc123" },
       false,
@@ -180,7 +180,7 @@ describe("Signer abstraction", () => {
         transactionId: b.transactionId,
       },
       box_id: b.boxId,
-      type: { id: REPUTATION_PROFILE_TYPE_ID },
+      type: { id: PROOF_DESCRIPTION_TYPE_ID },
       token_id: reputationTokenId,
       token_amount: 1000,
       object_pointer: reputationTokenId,
@@ -203,7 +203,7 @@ describe("Signer abstraction", () => {
     const result = await create_opinion_with_signer(
       new MockSigner(mockChain, creator),
       "https://api.ergoplatform.com",
-      10, typeId, "large-object", true, large, true, mainBoxOf(),
+      10, typeId, new TextEncoder().encode("large-object"), true, large, true, mainBoxOf(),
       { content_store: store }, // mode auto: 5000 bytes do not fit, so it selects mode id
     );
 
@@ -215,12 +215,37 @@ describe("Signer abstraction", () => {
     expect(published.has(digest)).to.be.true;
   });
 
+  // "cafe" is both a text and a string in base 16: the caller says which one it is (issue 19).
+  async function r5OfOpinionWithObject(object: Uint8Array | { hex: string }): Promise<string> {
+    const result = await create_opinion_with_signer(
+      new MockSigner(mockChain, creator),
+      "https://api.ergoplatform.com",
+      1, typeId, object, true, null, false, mainBoxOf(),
+    );
+    expect(result.kind).to.equal("submitted");
+    return reputationProofContract.utxos.toArray().find((b) => b.assets[0]?.amount === 1n)!.additionalRegisters.R5 as string;
+  }
+
+  it("writes the bytes of an object as they are, also when they look like base 16 (issue 19)", async () => {
+    const text = new TextEncoder().encode("cafe");
+    expect(await r5OfOpinionWithObject(text)).to.equal(SColl(SByte, text).toHex());
+  });
+
+  it("writes an object that is marked as base 16 as the bytes of that value (issue 19)", async () => {
+    expect(await r5OfOpinionWithObject({ hex: "cafe" })).to.equal(SColl(SByte, Uint8Array.from([0xca, 0xfe])).toHex());
+  });
+
+  it("refuses an object that is a plain string or a hex string that is not base 16", async () => {
+    await expect(r5OfOpinionWithObject("cafe" as any)).rejects.toThrow(/Uint8Array/);
+    await expect(r5OfOpinionWithObject({ hex: "zz" })).rejects.toThrow(/base 16/);
+  });
+
   it("refuses a large content in mode auto when there is no content store", async () => {
     await expect(
       create_opinion_with_signer(
         new MockSigner(mockChain, creator),
         "https://api.ergoplatform.com",
-        10, typeId, "large-object", true, "x".repeat(5000), false, mainBoxOf(),
+        10, typeId, new TextEncoder().encode("large-object"), true, "x".repeat(5000), false, mainBoxOf(),
       ),
     ).rejects.toThrow(/content_store/);
   });

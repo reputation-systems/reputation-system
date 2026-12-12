@@ -6,6 +6,6 @@ use these opinions to decide.
 
 === formal
 about=the thing that the text names; only a person reads it
-class=opinion-type
+class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2fa35594ec265ba309faa3a60dd83442646a2fc9c0300650eef442fd0d6365e2
 name=plain-text
 object=the UTF-8 bytes of a text

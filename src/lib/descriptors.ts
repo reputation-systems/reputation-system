@@ -2,7 +2,9 @@ import { blake2b256 } from "@fleet-sdk/crypto";
 import type { OpinionType } from "./ReputationProof";
 
 import REPUTATION_PROOF_DESCRIPTOR from "./descriptors/ergo-reputation-proof.descriptor";
-import REPUTATION_PROFILE_DESCRIPTOR from "./descriptors/reputation-profile.descriptor";
+import PROOF_DESCRIPTION_DESCRIPTOR from "./descriptors/proof-description.descriptor";
+import OPINION_ID_DESCRIPTOR from "./descriptors/opinion-id.descriptor";
+import REPUTATION_PROOF_ID_DESCRIPTOR from "./descriptors/reputation-proof-id.descriptor";
 import PLAIN_TEXT_DESCRIPTOR from "./descriptors/plain-text.descriptor";
 import PROOF_BY_TOKEN_DESCRIPTOR from "./descriptors/proof-by-token.descriptor";
 
@@ -83,16 +85,44 @@ export function serializeDescriptor(d: { tags: string[]; prose: string; formal: 
     return `tags: ${d.tags.join(", ")}\n\n${d.prose.trim()}\n\n=== formal\n${d.formal}\n`;
 }
 
-/** The line of a formal that says the object of an opinion is the id of a proof token. */
-export const PROOF_POINTER_KEY = "object.kind";
-export const PROOF_POINTER_VALUE = "proof-id";
+// --- Concepts that a formal names by id ---
+
+const opinionIdDescriptor = parseDescriptor(OPINION_ID_DESCRIPTOR);
+const reputationProofIdDescriptor = parseDescriptor(REPUTATION_PROOF_ID_DESCRIPTOR);
+
+/**
+ * The id of a descriptor of nodo has the form `<Hash.type>:<digest>` (celaut.proto). This is the
+ * Hash.type of blake2b-256, the hash that this library uses.
+ */
+export const BLAKE2B_256_HASH_TYPE_ID = "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
+
+/** Id of the class `opinion-type` (the line `class` of the formal of every opinion type). */
+export const OPINION_TYPE_CLASS_ID = `${BLAKE2B_256_HASH_TYPE_ID}:2fa35594ec265ba309faa3a60dd83442646a2fc9c0300650eef442fd0d6365e2`;
+
+/** Id of the concept `opinion-id`: a type that has it in its line `id` gives an id to its opinions. */
+export const OPINION_ID_CONCEPT_ID = `${BLAKE2B_256_HASH_TYPE_ID}:${opinionIdDescriptor.digest}`;
+/** Id of the concept `reputation-proof-id`: a type that has it in its line `object` points to a proof. */
+export const REPUTATION_PROOF_ID_CONCEPT_ID = `${BLAKE2B_256_HASH_TYPE_ID}:${reputationProofIdDescriptor.digest}`;
 
 /** True if the formal says that its object is the id of another proof (a proof pointer). */
 export function isProofPointer(formal: string): boolean {
-    return formalValue(formal, PROOF_POINTER_KEY) === PROOF_POINTER_VALUE;
+    return formalValue(formal, "object") === REPUTATION_PROOF_ID_CONCEPT_ID;
 }
 
-/** Makes an OpinionType from a descriptor of the class `opinion-type`. */
+/** True if the formal says that the opinions of its type have an opinion id (the line `id`). */
+export function hasOpinionId(formal: string): boolean {
+    return formalValue(formal, "id") === OPINION_ID_CONCEPT_ID;
+}
+
+/**
+ * The id of an opinion: blake2b-256 of the bytes of its content, as 32 bytes. In mode id of
+ * the protocol ergo-reputation-proof, this is the R9 of the box.
+ */
+export function opinionId(content: Uint8Array): Uint8Array {
+    return blake2b256(content);
+}
+
+/** Makes an OpinionType from a descriptor whose class is `opinion-type` (OPINION_TYPE_CLASS_ID). */
 export function opinionTypeFromDescriptor(d: Descriptor): OpinionType {
     return {
         id: d.digest,
@@ -115,12 +145,12 @@ export const protocol_ergo_tree = formalValue(reputation_proof_descriptor.formal
 
 // --- Built-in opinion types ---
 
-const profileDescriptor = parseDescriptor(REPUTATION_PROFILE_DESCRIPTOR);
+const proofDescriptionDescriptor = parseDescriptor(PROOF_DESCRIPTION_DESCRIPTOR);
 const plainTextDescriptor = parseDescriptor(PLAIN_TEXT_DESCRIPTOR);
 const proofByTokenDescriptor = parseDescriptor(PROOF_BY_TOKEN_DESCRIPTOR);
 
-/** R4 of the reserve box (profile) of a reputation proof. */
-export const REPUTATION_PROFILE_TYPE_ID = profileDescriptor.digest;
+/** R4 of the reserve box of a reputation proof: the opinion of the proof about itself. */
+export const PROOF_DESCRIPTION_TYPE_ID = proofDescriptionDescriptor.digest;
 /** R4 of an opinion of a proof about another proof. */
 export const PROOF_BY_TOKEN_TYPE_ID = proofByTokenDescriptor.digest;
 /** R4 of an opinion about a text. */
@@ -128,7 +158,7 @@ export const PLAIN_TEXT_TYPE_ID = plainTextDescriptor.digest;
 
 /** The opinion types that this library knows. Applications add their own. */
 export const BUILTIN_TYPES: OpinionType[] = [
-    opinionTypeFromDescriptor(profileDescriptor),
+    opinionTypeFromDescriptor(proofDescriptionDescriptor),
     opinionTypeFromDescriptor(proofByTokenDescriptor),
     opinionTypeFromDescriptor(plainTextDescriptor),
 ];

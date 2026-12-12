@@ -46,18 +46,33 @@ export function hexToBytes(hexString: string | undefined | null): Uint8Array | n
     }
 }
 
-export function hexOrUtf8ToBytes(value: string | null | undefined): Uint8Array {
-    if (!value) {
-        return new Uint8Array();
-    }
+/**
+ * The object of an opinion (R5) as a caller gives it: the bytes, or a string in base 16 that
+ * is marked with `hex`. A plain string is not an object: the library does not guess whether
+ * a text is a base 16 value or UTF-8 (a text such as "cafe" is both).
+ */
+export type ObjectInput = Uint8Array | { hex: string };
 
-    const hexBytes = hexToBytes(value);
-    if (hexBytes) {
-        return hexBytes;
+/** The bytes of an object. No object is an empty array. Throws if `hex` is not base 16. */
+export function objectToBytes(object: ObjectInput | null | undefined): Uint8Array {
+    if (object === null || object === undefined) return new Uint8Array();
+    if (object instanceof Uint8Array) return object;
+    if (typeof object !== "object" || typeof object.hex !== "string") {
+        throw new Error("The object must be a Uint8Array or { hex: string }.");
     }
+    if (object.hex === "") return new Uint8Array();
+    const bytes = /^[0-9a-fA-F]*$/.test(object.hex) ? hexToBytes(object.hex) : null;
+    if (!bytes) throw new Error(`The object is not a string in base 16: ${object.hex}`);
+    return bytes;
+}
 
-    // fallback: utf-8
-    return new TextEncoder().encode(value);
+/**
+ * The object that a person typed in a form. For a type that points to a proof the text is the
+ * id of the proof, in base 16. For any other type the object is the UTF-8 bytes of the text.
+ */
+export function objectFromText(text: string, pointsToProof: boolean): ObjectInput {
+    const trimmed = text.trim();
+    return pointsToProof ? { hex: trimmed } : new TextEncoder().encode(trimmed);
 }
 
 /**

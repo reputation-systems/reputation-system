@@ -28,7 +28,7 @@ function createPersistedStringStore(key: string, initialValue: string) {
 // Main store for holding fetched reputation proofs, keyed by token ID.
 export const proofs = writable<Map<string, ReputationProof>>(new Map());
 export const reputation_proof = writable<ReputationProof | null>(null);
-export const user_profiles = writable<ReputationProof[]>([]);
+export const user_proofs = writable<ReputationProof[]>([]);
 
 // UI state stores
 export const advance_mode = writable<boolean>(false);

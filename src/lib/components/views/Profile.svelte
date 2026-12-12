@@ -1,11 +1,11 @@
 <script lang="ts">
     import { createEventDispatcher, onDestroy } from "svelte";
-    import { create_profile } from "$lib/create_profile";
+    import { create_proof } from "$lib/create_proof";
     import { update_opinion } from "$lib/update_opinion";
     import { remove_opinion } from "$lib/remove_opinion";
     import { sacrifice_assets } from "$lib/sacrifice_assets";
-    import { PROFILE_TOTAL_SUPPLY } from "$lib/envs";
-    import { REPUTATION_PROFILE_TYPE_ID } from "$lib/descriptors";
+    import { PROOF_TOTAL_SUPPLY } from "$lib/envs";
+    import { PROOF_DESCRIPTION_TYPE_ID } from "$lib/descriptors";
     import type { ReputationProof, RPBox } from "$lib/ReputationProof";
     import { searchBoxes } from "$lib/fetch";
     import { types } from "$lib/store";
@@ -39,7 +39,7 @@
     import Wallet from "lucide-svelte/icons/wallet";
     import Lock from "lucide-svelte/icons/lock";
     import Fingerprint from "lucide-svelte/icons/fingerprint";
-    import { convertToRPBox } from "$lib/profileFetch";
+    import { convertToRPBox } from "$lib/proofFetch";
     import {
         calculate_reputation,
         total_burned_string,
@@ -51,7 +51,7 @@
     export let userProfiles: ReputationProof[] = [];
     export let connected: boolean;
     export let explorer_uri: string = "https://api.ergoplatform.com";
-    export let profile_type_id: string = REPUTATION_PROFILE_TYPE_ID;
+    export let profile_type_id: string = PROOF_DESCRIPTION_TYPE_ID;
 
     // --- Existing Customization Props ---
     export let title = "Reputation Profile";
@@ -561,9 +561,9 @@
         isLoading = true;
         errorMessage = "";
         try {
-            const txId = await create_profile(
+            const txId = await create_proof(
                 explorer_uri,
-                PROFILE_TOTAL_SUPPLY,
+                PROOF_TOTAL_SUPPLY,
                 profile_type_id,
                 "Anonymous",
             );

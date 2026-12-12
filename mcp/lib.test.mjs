@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { makeSigner, fetchMainBox } from './lib.mjs';
-import { REPUTATION_PROFILE_TYPE_ID, r6Hex } from 'reputation-system/node';
+import { PROOF_DESCRIPTION_TYPE_ID, r6Hex } from 'reputation-system/node';
 
 describe('makeSigner', () => {
   const saved = { ...process.env };
@@ -52,7 +52,7 @@ describe('fetchMainBox', () => {
 
   it('shapes an explorer box into the RPBox create_opinion expects', async () => {
     const boxId = 'a'.repeat(64);
-    const typeId = REPUTATION_PROFILE_TYPE_ID;
+    const typeId = PROOF_DESCRIPTION_TYPE_ID;
     const reputationTokenId = 'b'.repeat(64);
 
     globalThis.fetch = vi.fn(async (url) => {
@@ -79,7 +79,7 @@ describe('fetchMainBox', () => {
 
     const main_box = await fetchMainBox(boxId);
     expect(main_box.type.id).to.equal(typeId);
-    expect(main_box.type.name).to.equal('reputation-profile');
+    expect(main_box.type.name).to.equal('proof-description');
     expect(main_box.token_id).to.equal(reputationTokenId);
     expect(main_box.token_amount).to.equal(1000);
     expect(main_box.box.additionalRegisters.R4).to.equal('0e20' + typeId);
@@ -96,7 +96,7 @@ describe('fetchMainBox', () => {
         boxId, value: '1', ergoTree: '00', creationHeight: 1, index: 0, transactionId: 'c'.repeat(64),
         assets: [{ tokenId: 'b'.repeat(64), amount: '1' }],
         additionalRegisters: {
-          R4: { serializedValue: '0e20' + REPUTATION_PROFILE_TYPE_ID, renderedValue: REPUTATION_PROFILE_TYPE_ID },
+          R4: { serializedValue: '0e20' + PROOF_DESCRIPTION_TYPE_ID, renderedValue: PROOF_DESCRIPTION_TYPE_ID },
           R5: { serializedValue: '0e00', renderedValue: '' },
           R6: { serializedValue: '0100', renderedValue: 'false' }
         }

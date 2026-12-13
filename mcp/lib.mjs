@@ -1,8 +1,8 @@
 /**
- * Shared helpers for the reputation-system MCP server: signer selection from
+ * Shared helpers for the sigma-reputation-system MCP server: signer selection from
  * environment and explorer-box -> RPBox shaping for publish operations.
  */
-import { SeedSigner, UnsignedSigner, convertToRPBox, typeRegistry } from 'reputation-system/node';
+import { SeedSigner, UnsignedSigner, convertToRPBox, typeRegistry } from 'sigma-reputation-system/node';
 
 export const EXPLORER_API = process.env.REP_EXPLORER_API || 'https://api.ergoplatform.com';
 

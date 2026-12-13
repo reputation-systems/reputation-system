@@ -1,12 +1,12 @@
 {
-	"name": "reputation-system",
+	"name": "sigma-reputation-system",
 	"version": "0.0.1",
 	"private": true,
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/reputation-systems/reputation-system.git"
+		"url": "git+https://github.com/reputation-systems/sigma-reputation-system.git"
 	},
-	"homepage": "https://reputation-systems.github.io/reputation-system/",
+	"homepage": "https://reputation-systems.github.io/sigma-reputation-system/",
 	"scripts": {
 		"test": "vitest",
 		"dev": "vite dev",

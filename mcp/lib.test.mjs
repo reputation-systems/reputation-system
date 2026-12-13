@@ -1,11 +1,11 @@
 /**
- * Tests for the reputation-system MCP helpers (mcp/lib.mjs): signer selection
+ * Tests for the sigma-reputation-system MCP helpers (mcp/lib.mjs): signer selection
  * from env and explorer-box -> RPBox shaping. The transaction-build/sign path is
  * covered by tests/signer.test.ts.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { makeSigner, fetchMainBox } from './lib.mjs';
-import { PROOF_DESCRIPTION_TYPE_ID, r6Hex } from 'reputation-system/node';
+import { PROOF_DESCRIPTION_TYPE_ID, r6Hex } from 'sigma-reputation-system/node';
 
 describe('makeSigner', () => {
   const saved = { ...process.env };

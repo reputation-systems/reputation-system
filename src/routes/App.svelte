@@ -177,7 +177,7 @@
             {/if}
             <a
                 class="icon-link github-link"
-                href="https://github.com/reputation-systems/reputation-system"
+                href="https://github.com/reputation-systems/sigma-reputation-system"
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="View on GitHub (opens in a new tab)"

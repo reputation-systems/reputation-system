@@ -1,5 +1,5 @@
 /**
- * Signer abstraction for reputation-system publish transactions.
+ * Signer abstraction for sigma-reputation-system publish transactions.
  *
  * Historically every publish function (`create_opinion`, `create_proof`, …)
  * reached for the browser-injected `ergo` global (Nautilus dApp connector) to

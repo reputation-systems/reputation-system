@@ -2,10 +2,10 @@
 /**
  * Reputation System MCP server.
  *
- * Exposes the full operational surface of the `reputation-system` library over
+ * Exposes the full operational surface of the `sigma-reputation-system` library over
  * MCP stdio, so any MCP-aware client (Claude, IDEs, agents) can read the
  * on-chain reputation graph AND publish to it. The publish logic and queries are
- * imported from the library's Node entry (`reputation-system/node`) — there is
+ * imported from the library's Node entry (`sigma-reputation-system/node`) — there is
  * no re-implementation here.
  *
  * Read tools (no wallet needed):
@@ -48,7 +48,7 @@ import {
   explorer_uri,
   PROOF_DESCRIPTION_TYPE_ID,
   PROOF_TOTAL_SUPPLY
-} from 'reputation-system/node';
+} from 'sigma-reputation-system/node';
 
 import { EXPLORER_API, makeSigner, fetchMainBox, describeResult } from './lib.mjs';
 
@@ -246,7 +246,7 @@ const HANDLERS = {
 // ── Server bootstrap ──────────────────────────────────────────────────────
 
 const server = new Server(
-  { name: 'reputation-system', version: '0.1.0' },
+  { name: 'sigma-reputation-system', version: '0.1.0' },
   { capabilities: { tools: {} } }
 );
 

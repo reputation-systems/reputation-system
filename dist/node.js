@@ -1,5 +1,5 @@
 /**
- * Node entry point for `reputation-system`.
+ * Node entry point for `sigma-reputation-system`.
  *
  * The default entry (`index.ts`) re-exports Svelte components and is resolved
  * through the `"svelte"` export condition, so plain Node (agents, MCP servers,
@@ -10,7 +10,7 @@
  *
  * Consume it via the `"./node"` subpath:
  *
- *   import { create_opinion_with_signer, SeedSigner } from 'reputation-system/node';
+ *   import { create_opinion_with_signer, SeedSigner } from 'sigma-reputation-system/node';
  */
 // --- Signer abstraction ---
 export { NautilusSigner, SeedSigner, UnsignedSigner } from './signer.js';

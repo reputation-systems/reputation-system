@@ -12,13 +12,13 @@ The repository is configured for two outputs:
 You can consume the library without publishing to the npm registry:
 
 ```bash
-npm install github:reputation-systems/reputation-system
+npm install github:reputation-systems/sigma-reputation-system
 ```
 
 For versioned installs, use a tag:
 
 ```bash
-npm install github:reputation-systems/reputation-system#v0.0.1
+npm install github:reputation-systems/sigma-reputation-system#v0.0.1
 ```
 
 The GitHub Actions workflow also creates a `.tgz` package on every run and attaches it to GitHub Releases for tags like `v0.0.1`.

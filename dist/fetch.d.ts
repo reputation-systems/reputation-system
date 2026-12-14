@@ -32,7 +32,11 @@ export declare function getTimestampFromBlockId(explorerUri: string, blockId: st
 /**
  * Generic search function for boxes with specific R4 and R5 values.
  * `type_id` is the digest of the formal of the type (R4). `object_pointer` is a Uint8Array or `{ hex }`; `content` as a Uint8Array is the exact R9. `is_locked` is checked on the client:
- * R6 is a pair of Booleans, and the explorer cannot filter by one of them.
+ * R6 is a pair with the Booleans inside, and the explorer cannot filter by one of them.
+ *
+ * An object has two forms in R5: the object (mode raw) and its digest (mode digest). With
+ * `object_pointer`, the search asks for the two forms, one after the other, and it checks the
+ * mode of each box. `offset` and `limit` apply to each form.
  */
 export declare function searchBoxes(explorerUri: string, token_id?: string, type_id?: string, object_pointer?: ObjectInput, is_locked?: boolean, polarization?: boolean, content?: string | object | Uint8Array, owner_ergotree?: string, limit?: number, offset?: number): AsyncGenerator<ApiBox[]>;
 export declare function updateReputationProofList(explorerUri: string, connected: boolean, availableTypes: Map<string, OpinionType>, search: string | null): Promise<Map<string, ReputationProof>>;

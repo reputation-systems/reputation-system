@@ -2,11 +2,11 @@
  * The registers of a box of a reputation proof (see `descriptors/ergo-reputation-proof.descriptor`).
  *
  *   R4: Coll[Byte]          digest of the formal of the opinion type
- *   R5: Coll[Byte]          object of the opinion
- *   R6: (Boolean, Boolean)  (locked, id)
+ *   R5: Coll[Byte]          object of the opinion (object_digest is false) or the digest of the object (true)
+ *   R6: (Boolean, (Boolean, Boolean))  (locked, (object_digest, content_digest))
  *   R7: Coll[Byte]          propositionBytes of the owner
  *   R8: Boolean             positive
- *   R9: Coll[Byte]          content (id is false) or the digest of the content (id is true)
+ *   R9: Coll[Byte]          content (content_digest is false) or the digest of the content (true)
  */
 import { SConstant } from "@fleet-sdk/core";
 import { SBool, SByte, SColl, SPair } from "@fleet-sdk/serializer";
@@ -18,8 +18,26 @@ import { hexToBytes, uint8ArrayToHex } from "./utils.js";
  * and the ErgoTree, the tokens and the other registers use a part of them.
  */
 export const MAX_INLINE_CONTENT_BYTES = 2048;
+/**
+ * The most bytes of object that `auto` mode keeps in R5. A bigger object goes in mode `digest`:
+ * R5 holds its blake2b-256 digest. The objects of the types of a node have 32 bytes.
+ */
+export const MAX_RAW_OBJECT_BYTES = 1024;
 export function digestOf(bytes) {
     return uint8ArrayToHex(blake2b256(bytes));
+}
+/** Chooses the mode of R5 for an object. */
+export function encodeObject(object, mode = "auto") {
+    const digest = mode === "digest" || (mode === "auto" && object.length > MAX_RAW_OBJECT_BYTES);
+    return digest ? { digest: true, r5: blake2b256(object) } : { digest: false, r5: object };
+}
+/**
+ * The key of an object: the digest of the object, in base 16. Boxes of one object have one key
+ * in the two modes. `r5` is the value of R5, and `object_digest` is the flag of R6.
+ */
+export function objectKey(r5, object_digest) {
+    const bytes = typeof r5 === "string" ? hexToBytes(r5) ?? new Uint8Array() : r5;
+    return object_digest ? uint8ArrayToHex(bytes) : uint8ArrayToHex(blake2b256(bytes));
 }
 /** The bytes of a content: an object is JSON, a string is UTF-8, null is empty. */
 export function contentToBytes(content) {
@@ -48,12 +66,12 @@ export async function encodeContent(content, options = {}) {
     }
     return { id: true, r9: hexToBytes(digest), content: bytes };
 }
-/** R6 as a serialized value. */
-export function r6Hex(locked, id) {
-    return SConstant(SPair(SBool(locked), SBool(id)));
+/** R6 as a serialized value: (locked, (object_digest, content_digest)). */
+export function r6Hex(locked, object_digest, content_digest) {
+    return SConstant(SPair(SBool(locked), SPair(SBool(object_digest), SBool(content_digest))));
 }
-const R6_BY_HEX = new Map([false, true].flatMap((locked) => [false, true].map((id) => [r6Hex(locked, id), { locked, id }])));
-/** Reads R6 from its serialized value. Null if it is not a pair of Booleans. */
+const R6_BY_HEX = new Map([false, true].flatMap((locked) => [false, true].flatMap((object_digest) => [false, true].map((content_digest) => [r6Hex(locked, object_digest, content_digest), { locked, object_digest, content_digest }]))));
+/** Reads R6 from its serialized value. Null if it is not (Boolean, (Boolean, Boolean)). */
 export function parseR6(serialized) {
     if (!serialized)
         return null;
@@ -67,8 +85,8 @@ export function buildRegisters(input) {
     }
     return {
         R4: SColl(SByte, type).toHex(),
-        R5: SColl(SByte, input.object).toHex(),
-        R6: r6Hex(input.locked, input.content.id),
+        R5: SColl(SByte, input.object.r5).toHex(),
+        R6: r6Hex(input.locked, input.object.digest, input.content.id),
         R7: SColl(SByte, input.owner).toHex(),
         R8: SBool(input.positive).toHex(),
         R9: SColl(SByte, input.content.r9).toHex(),

@@ -1,7 +1,7 @@
 import { OutputBuilder, SAFE_MIN_BOX_VALUE, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs.js';
 import { hexToBytes, objectToBytes } from './utils.js';
-import { buildRegisters, encodeContent } from './registers.js';
+import { buildRegisters, encodeContent, encodeObject } from './registers.js';
 import {} from './ReputationProof.js';
 import { NautilusSigner } from './signer.js';
 /**
@@ -57,7 +57,7 @@ async function _build_create_opinion(signer, explorerUri, token_amount, type_id,
     const encoded = await encodeContent(content, options);
     const new_registers = buildRegisters({
         type_id,
-        object: objectToBytes(object_pointer),
+        object: encodeObject(objectToBytes(object_pointer), options.object_mode),
         locked: is_locked,
         owner: propositionBytes,
         positive: polarization,

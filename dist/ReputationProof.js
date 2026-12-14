@@ -1,4 +1,5 @@
 import {} from "@fleet-sdk/core";
+import { objectKey } from "./registers.js";
 import { get } from 'svelte/store';
 import { proofs, compute_deep_level } from "./store.js";
 import { stringToRendered } from "./utils.js";
@@ -28,6 +29,9 @@ function computeBoxReputation(all_proofs, parent_proof, box, target_object_point
     if (box.type.formal === "")
         return 0.00;
     if (parent_proof.types.some(t => t.isRepProof)) {
+        // The object of a box that points to a proof is the id of the proof: R5 in mode raw.
+        if (box.object_mode === "digest")
+            return 0.00;
         const pointed_token_id = box.object_pointer;
         if (pointed_token_id === parent_proof.token_id)
             return 0.00;
@@ -42,6 +46,8 @@ function computeBoxReputation(all_proofs, parent_proof, box, target_object_point
         }
     }
     else {
-        return box.object_pointer === target_object_pointer ? 1.00 : 0.00;
+        // One object has one key in the two modes of R5.
+        const boxKey = objectKey(box.object_pointer, box.object_mode === "digest");
+        return boxKey === objectKey(target_object_pointer, false) ? 1.00 : 0.00;
     }
 }

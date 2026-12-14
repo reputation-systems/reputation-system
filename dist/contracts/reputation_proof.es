@@ -23,7 +23,7 @@
 *    c. If the box is locked (first Boolean of R6 is true), the transaction also
 *       makes a proof box with the same R4, R5, R6, R8 and R9 as this box, and at
 *       least the same amount of the proof token. So the owner cannot unlock the box,
-*       cannot change its mode, and cannot change the polarity of its opinion.
+*       cannot change its modes, and cannot change the polarity of its opinion.
 *    d. No data input is needed.
 *
 * 2. ERG TOP-UP PATH (PUBLIC, NO SIGNATURE):
@@ -35,11 +35,13 @@
 * -----------------------------------------------------------------------------------
 * Token(0): (Coll[Byte], Long)  -> (proofTokenId, amount); amount is the weight
 * R4: Coll[Byte]               -> digest of the formal of the opinion type
-* R5: Coll[Byte]               -> object of the opinion
-* R6: (Boolean, Boolean)       -> (locked, id)
+* R5: Coll[Byte]               -> object of the opinion, or the digest of the object
+* R6: (Boolean, (Boolean, Boolean)) -> (locked, (object_digest, content_digest))
 *                                 locked: the box is locked.
-*                                 id: false if R9 is the content, true if R9 is
-*                                 the digest of the content.
+*                                 object_digest: false if R5 is the object, true if
+*                                 R5 is the digest of the object.
+*                                 content_digest: false if R9 is the content, true if
+*                                 R9 is the digest of the content.
 * R7: Coll[Byte]               -> propositionBytes of the owner
 * R8: Boolean                  -> positive (true for a positive opinion)
 * R9: Coll[Byte]               -> content, or the digest of the content
@@ -53,7 +55,7 @@
     if (isOwner) {
 
       // Extract data from this box's (SELF) register structure.
-      val isLocked = SELF.R6[(Boolean, Boolean)].get._1
+      val isLocked = SELF.R6[(Boolean, (Boolean, Boolean))].get._1
       val repTokenId = SELF.tokens(0)._1
       
       // PROOF OF COMPLETENESS
@@ -125,7 +127,7 @@
             x.tokens(0)._2 >= SELF.tokens(0)._2 &&              // Preserve token amount or increase it.
             x.R4[Coll[Byte]].get == SELF.R4[Coll[Byte]].get &&  // Keep the type digest.
             x.R5[Coll[Byte]].get == SELF.R5[Coll[Byte]].get &&  // Preserve unique object data.
-            x.R6[(Boolean, Boolean)].get == SELF.R6[(Boolean, Boolean)].get && // Keep (locked, id): locked stays true.
+            x.R6[(Boolean, (Boolean, Boolean))].get == SELF.R6[(Boolean, (Boolean, Boolean))].get && // Keep the modes: locked stays true.
             x.R8[Boolean].get == SELF.R8[Boolean].get &&        // Keep the polarity.
             x.R9[Coll[Byte]].get == SELF.R9[Coll[Byte]].get     // Keep the content.
           }}
@@ -155,7 +157,7 @@
       val registersAreImmutable = (
         successor.R4[Coll[Byte]] == SELF.R4[Coll[Byte]] &&
         successor.R5[Coll[Byte]] == SELF.R5[Coll[Byte]] &&
-        successor.R6[(Boolean, Boolean)] == SELF.R6[(Boolean, Boolean)] &&
+        successor.R6[(Boolean, (Boolean, Boolean))] == SELF.R6[(Boolean, (Boolean, Boolean))] &&
         successor.R7[Coll[Byte]] == SELF.R7[Coll[Byte]] &&
         successor.R8[Boolean]    == SELF.R8[Boolean]    &&
         successor.R9[Coll[Byte]] == SELF.R9[Coll[Byte]]

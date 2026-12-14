@@ -18,4 +18,4 @@ export { default as reputation_proof_contract } from './contracts/reputation_pro
 export { default as reputation_proof_descriptor_text } from './descriptors/ergo-reputation-proof.descriptor.js';
 // --- Descriptors and opinion types ---
 export { parseDescriptor, serializeDescriptor, formalDigest, formalValue, opinionTypeFromDescriptor, isProofPointer, hasOpinionId, opinionId, OPINION_ID_CONCEPT_ID, REPUTATION_PROOF_ID_CONCEPT_ID, OPINION_TYPE_CLASS_ID, BLAKE2B_256_HASH_TYPE_ID, typeRegistry, unknownType, BUILTIN_TYPES, PROOF_DESCRIPTION_TYPE_ID, PROOF_BY_TOKEN_TYPE_ID, PLAIN_TEXT_TYPE_ID, reputation_proof_descriptor, protocol_ergo_tree } from './descriptors.js';
-export { MAX_INLINE_CONTENT_BYTES, encodeContent, resolveContent, parseR6, r6Hex, digestOf } from './registers.js';
+export { MAX_INLINE_CONTENT_BYTES, MAX_RAW_OBJECT_BYTES, encodeContent, encodeObject, objectKey, resolveContent, parseR6, r6Hex, digestOf } from './registers.js';

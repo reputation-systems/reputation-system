@@ -5,6 +5,13 @@
 export declare const MAX_INLINE_CONTENT_BYTES = 2048;
 export type ContentMode = "inline" | "id" | "auto";
 /**
+ * The most bytes of object that `auto` mode keeps in R5. A bigger object goes in mode `digest`:
+ * R5 holds its blake2b-256 digest. The objects of the types of a node have 32 bytes.
+ */
+export declare const MAX_RAW_OBJECT_BYTES = 1024;
+/** `raw`: R5 is the object. `digest`: R5 is the digest of the object. `auto`: raw if it fits. */
+export type ObjectMode = "raw" | "digest" | "auto";
+/**
  * A source of content by digest. In mode `id`, R9 holds the digest of the content, and the
  * content goes in another place. An application gives its own store (for example, the
  * FILE_SOURCE boxes of the source application).
@@ -16,13 +23,15 @@ export interface ContentStore {
     resolve(digest: string): Promise<Uint8Array | null>;
 }
 export interface ContentOptions {
+    /** `raw`, `digest`, or `auto` (default): the mode of R5. */
+    object_mode?: ObjectMode;
     /** `inline` (default if the content fits), `id`, or `auto`. Default: `auto`. */
     content_mode?: ContentMode;
     /** Where the content goes in mode `id`. */
     content_store?: ContentStore;
 }
 export interface EncodedContent {
-    /** The second Boolean of R6. */
+    /** content_digest: the third Boolean of R6. */
     id: boolean;
     /** The value of R9: the content, or its digest. */
     r9: Uint8Array;
@@ -30,22 +39,37 @@ export interface EncodedContent {
     content: Uint8Array;
 }
 export declare function digestOf(bytes: Uint8Array): string;
+export interface EncodedObject {
+    /** object_digest: the second Boolean of R6. */
+    digest: boolean;
+    /** The value of R5: the object, or its digest. */
+    r5: Uint8Array;
+}
+/** Chooses the mode of R5 for an object. */
+export declare function encodeObject(object: Uint8Array, mode?: ObjectMode): EncodedObject;
+/**
+ * The key of an object: the digest of the object, in base 16. Boxes of one object have one key
+ * in the two modes. `r5` is the value of R5, and `object_digest` is the flag of R6.
+ */
+export declare function objectKey(r5: Uint8Array | string, object_digest: boolean): string;
 /** The bytes of a content: an object is JSON, a string is UTF-8, null is empty. */
 export declare function contentToBytes(content: object | string | null | undefined): Uint8Array;
 /** Chooses the mode of a box, and makes the content available in mode `id`. */
 export declare function encodeContent(content: object | string | null | undefined, options?: ContentOptions): Promise<EncodedContent>;
-/** R6 as a serialized value. */
-export declare function r6Hex(locked: boolean, id: boolean): string;
-/** Reads R6 from its serialized value. Null if it is not a pair of Booleans. */
-export declare function parseR6(serialized: string | undefined | null): {
+/** R6 as a serialized value: (locked, (object_digest, content_digest)). */
+export declare function r6Hex(locked: boolean, object_digest: boolean, content_digest: boolean): string;
+export interface R6 {
     locked: boolean;
-    id: boolean;
-} | null;
+    object_digest: boolean;
+    content_digest: boolean;
+}
+/** Reads R6 from its serialized value. Null if it is not (Boolean, (Boolean, Boolean)). */
+export declare function parseR6(serialized: string | undefined | null): R6 | null;
 export interface RegistersInput {
     /** R4: digest of the formal of the type, in base 16. */
     type_id: string;
-    /** R5: the bytes of the object. */
-    object: Uint8Array;
+    /** R5: the object, or its digest, with its mode. */
+    object: EncodedObject;
     locked: boolean;
     /** The propositionBytes of the owner. */
     owner: Uint8Array;

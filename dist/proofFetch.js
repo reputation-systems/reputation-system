@@ -21,7 +21,7 @@ export function convertToRPBox(box, token_id, availableTypes) {
     }
     const r6 = parseR6(box.additionalRegisters.R6.serializedValue);
     if (!r6) {
-        console.warn(`convertToRPBox: R6 of box ${box.boxId} is not a pair of Booleans. Skipping.`);
+        console.warn(`convertToRPBox: R6 of box ${box.boxId} is not (Boolean, (Boolean, Boolean)). Skipping.`);
         return null;
     }
     const typeId = parseCollByteToHex(box.additionalRegisters.R4.renderedValue) ?? '';
@@ -32,7 +32,7 @@ export function convertToRPBox(box, token_id, availableTypes) {
     let contentDigest = null;
     try {
         const rawValue = box.additionalRegisters.R9?.renderedValue;
-        if (r6.id) {
+        if (r6.content_digest) {
             contentDigest = parseCollByteToHex(rawValue)?.toLowerCase() ?? null;
         }
         else if (rawValue) {
@@ -59,9 +59,10 @@ export function convertToRPBox(box, token_id, availableTypes) {
         token_id: token_id,
         token_amount: Number(box.assets[0].amount),
         object_pointer: objectPointer,
+        object_mode: r6.object_digest ? 'digest' : 'raw',
         is_locked: r6.locked,
         polarization: box.additionalRegisters.R8?.renderedValue === 'true',
-        content_mode: r6.id ? 'id' : 'inline',
+        content_mode: r6.content_digest ? 'id' : 'inline',
         content_digest: contentDigest,
         content: boxContent,
     };
@@ -268,7 +269,7 @@ async function _buildReputationProofs(explorerUri, initialBoxes, availableTypes,
             if (rpbox) {
                 proof.current_boxes.push(rpbox);
                 proof.number_of_boxes += 1;
-                if (rpbox.object_pointer === tokenId) {
+                if (rpbox.object_pointer === tokenId && rpbox.object_mode === 'raw') {
                     const typeId = rpbox.type.id;
                     if (!uniqueTypeIds.has(typeId)) {
                         uniqueTypeIds.add(typeId);

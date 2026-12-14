@@ -1,7 +1,7 @@
 import { OutputBuilder, SAFE_MIN_BOX_VALUE, RECOMMENDED_MIN_FEE_VALUE, TransactionBuilder, ErgoAddress } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs.js';
 import { hexToBytes, objectToBytes } from './utils.js';
-import { buildRegisters, encodeContent } from './registers.js';
+import { buildRegisters, encodeContent, encodeObject } from './registers.js';
 import {} from './ReputationProof.js';
 /**
  * Internal function that builds the update_boxes transaction.
@@ -121,7 +121,10 @@ async function _build_update_boxes(explorerUri, input_boxes, output_configs, sac
         }
         // Resolve register values (use config or fallback to first input)
         const typeId = config.type_id ?? firstInput.type.id;
-        const objectPointer = config.object_pointer ?? { hex: firstInput.object_pointer };
+        // Without a new object, the output keeps the R5 and the mode of the first input.
+        const object = config.object_pointer
+            ? encodeObject(objectToBytes(config.object_pointer), config.object_mode)
+            : { digest: firstInput.object_mode === "digest", r5: objectToBytes({ hex: firstInput.object_pointer }) };
         const polarization = config.polarization ?? firstInput.polarization;
         const isLocked = config.is_locked ?? false;
         // Content: R9 holds it, or holds its digest in mode id
@@ -132,7 +135,7 @@ async function _build_update_boxes(explorerUri, input_boxes, output_configs, sac
         // Set registers
         const registers = buildRegisters({
             type_id: typeId,
-            object: objectToBytes(objectPointer),
+            object,
             locked: isLocked,
             owner: propositionBytes,
             positive: polarization,

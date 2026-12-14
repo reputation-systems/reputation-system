@@ -52,7 +52,10 @@ export interface RPBox {
     type: OpinionType;
     token_id: string;
     token_amount: number;
+    /** R5 in base 16: the object (mode `raw`), or the digest of the object (mode `digest`). */
     object_pointer: string;
+    /** Mode of R5: `raw` (R5 is the object) or `digest` (R5 is the digest of the object). */
+    object_mode: "raw" | "digest";
     is_locked: boolean;
     polarization: boolean;
     /** Mode of R9: `inline` (R9 is the content) or `id` (R9 is the digest of the content). */

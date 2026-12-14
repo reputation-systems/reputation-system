@@ -29,6 +29,6 @@ amount=the type gives no weight to the opinion: a reader does not use Reputation
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:2fa35594ec265ba309faa3a60dd83442646a2fc9c0300650eef442fd0d6365e2
 content=empty, or the bytes, in the characters of the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7c49d47cd0e6c95f4ad7101fb98ef1ba156502a2e17aa5085feacc5f25df44cb, of the text of the description; the form of the text is not a part of this type, and a reader that does not know it shows no description
 name=proof-description
-object=the id (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:a2192d9df53d57dca7f16d8225369e24c2d43d4f4b31835ab92bc7c7cd0132d4) of the proof that holds the opinion
+object=the id (the concept 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:9f3141cad7e199c485cdfedb7bc99dfb21aa52db8199eab61c3610414312715c) of the proof that holds the opinion
 positive=always true
 reader=a reader does not use an opinion of this type whose object is not the id of the proof that holds it

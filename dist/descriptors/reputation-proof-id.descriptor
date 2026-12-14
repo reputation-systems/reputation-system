@@ -17,7 +17,7 @@ the bytes have one meaning, and the object needs no mark of the protocol.
 
 === formal
 class=0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:7744f2d465e2cd21cd9823a31e8808ffb9cfdd8f9d0c2a218a1c77b879289e23
-ledger=for a proof of the protocol 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:94c48808b4ef269afee0c14b61d98e536a7a63d64b56bb5293aeba5c41da084d, the id is the 32 bytes of the id of the proof token (the line box.token of that protocol)
+ledger=for a proof of the protocol 0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8:d325749dc5422d4bc1382b75e329a4a7c15d16429df4b4a9ffd413a4478112e8, the id is the 32 bytes of the id of the proof token (the line box.token of that protocol)
 name=reputation-proof-id
 same=an opinion that names a proof by this id names a proof of the same protocol as the proof that holds the opinion
 signed=for a ReputationProof that a node signs, the id is the bytes of Signed.Body.signer of the Signed that holds it

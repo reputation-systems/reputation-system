@@ -1,6 +1,6 @@
 import { TransactionBuilder } from '@fleet-sdk/core';
 import { type ObjectInput } from './utils.js';
-import { type ContentOptions } from './registers.js';
+import { type ContentOptions, type ObjectMode } from './registers.js';
 import { type RPBox } from './ReputationProof.js';
 /**
  * Configuration for a single output box in the update_boxes transaction.
@@ -30,6 +30,8 @@ export interface OutputConfig {
     /** Object pointer (default: from first input box) */
     /** The object (R5): a Uint8Array or `{ hex }`. Default: the object of the first input box. */
     object_pointer?: ObjectInput;
+    /** The mode of R5 for a new `object_pointer`: `raw`, `digest` or `auto` (default). */
+    object_mode?: ObjectMode;
     /** Polarization: true = positive, false = negative (default: from first input) */
     polarization?: boolean;
     /** Content (default: null/empty). It goes in R9, or its digest goes in R9 in mode id. */

@@ -17,7 +17,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { stringToBytes } from "@scure/base";
 import { hexToBytes } from "$lib/utils";
-import { PROOF_DESCRIPTION_TYPE_ID, protocol_ergo_tree } from "$lib/descriptors";
+import { PROOF_DESCRIPTION_TYPE_ID, protocol_ergo_tree, protocol_id, reputation_proof_descriptor } from "$lib/descriptors";
 
 // --- Auxiliary Serialization Functions (similar to utils.ts) ---
 
@@ -507,6 +507,11 @@ describe("Reputation Proof Contract Tests", () => {
 
   it("compiles to the ErgoTree that the descriptor of the protocol gives", () => {
     expect(reputationProofErgoTree.toHex()).to.equal(protocol_ergo_tree);
+  });
+
+  it("gives the id of the protocol: the hash type and the digest of its formal", () => {
+    expect(protocol_id).to.match(/^[0-9a-f]{64}:[0-9a-f]{64}$/);
+    expect(protocol_id.split(":")[1]).to.equal(reputation_proof_descriptor.digest);
   });
 
   describe("locked boxes and modes (R6 = (locked, (object_digest, content_digest)))", () => {

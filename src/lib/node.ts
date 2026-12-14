@@ -81,7 +81,8 @@ export {
     PROOF_BY_TOKEN_TYPE_ID,
     PLAIN_TEXT_TYPE_ID,
     reputation_proof_descriptor,
-    protocol_ergo_tree
+    protocol_ergo_tree,
+    protocol_id
 } from './descriptors';
 export {
     MAX_INLINE_CONTENT_BYTES,

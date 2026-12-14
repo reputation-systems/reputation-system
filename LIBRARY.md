@@ -235,6 +235,10 @@ async function updateReputationProofList(
 ): Promise<Map<string, ReputationProof>>
 ```
 
+#### Contract constants
+
+`ergo_tree`, `ergo_tree_hash` (the template hash that the explorer search needs), `ergo_tree_address` and `protocol_id` (`<hash type>:<digest of the formal of the protocol>`). An application reads these values here and keeps no copy of the protocol file.
+
 #### Types and descriptors
 `typeRegistry(...lists)` gives a `Map<string, OpinionType>` with the built-in types (`proof-description`, `proof-by-token`, `plain-text`) and the types that you add. `parseDescriptor(text)` reads a descriptor file (tags, prose and formal) and gives its `digest`. `opinionTypeFromDescriptor(descriptor)` makes an `OpinionType` from it; its `isRepProof` is true only if the line `object` of the formal is `REPUTATION_PROOF_ID_CONCEPT_ID` (`isProofPointer(formal)` tells it). `hasOpinionId(formal)` tells if the line `id` is `OPINION_ID_CONCEPT_ID`, and `opinionId(content)` gives the id of an opinion: the blake2b-256 digest of its content. `OPINION_TYPE_CLASS_ID` is the id of the class that the line `class` of a type has. `registerType(text)` adds a type to the store of the web application (and keeps it in the browser). `PROOF_DESCRIPTION_TYPE_ID`, `PROOF_BY_TOKEN_TYPE_ID` and `PLAIN_TEXT_TYPE_ID` are the ids of the built-in types.
 

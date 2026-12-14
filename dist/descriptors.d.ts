@@ -54,6 +54,8 @@ export declare function opinionId(content: Uint8Array): Uint8Array;
 export declare function opinionTypeFromDescriptor(d: Descriptor): OpinionType;
 /** The descriptor of the protocol: the contract, its registers and its rules. */
 export declare const reputation_proof_descriptor: Descriptor;
+/** The id of the protocol: `<hash type>:<digest of its formal>`. */
+export declare const protocol_id: string;
 /** The ErgoTree that the descriptor of the protocol gives (`contract.ergo_tree`). */
 export declare const protocol_ergo_tree: string;
 /** R4 of the reserve box of a reputation proof: the opinion of the proof about itself. */

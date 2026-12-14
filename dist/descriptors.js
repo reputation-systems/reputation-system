@@ -107,6 +107,8 @@ export function opinionTypeFromDescriptor(d) {
 // --- The contract (protocol) ---
 /** The descriptor of the protocol: the contract, its registers and its rules. */
 export const reputation_proof_descriptor = parseDescriptor(REPUTATION_PROOF_DESCRIPTOR);
+/** The id of the protocol: `<hash type>:<digest of its formal>`. */
+export const protocol_id = `${BLAKE2B_256_HASH_TYPE_ID}:${reputation_proof_descriptor.digest}`;
 /** The ErgoTree that the descriptor of the protocol gives (`contract.ergo_tree`). */
 export const protocol_ergo_tree = formalValue(reputation_proof_descriptor.formal, "contract.ergo_tree");
 // --- Built-in opinion types ---

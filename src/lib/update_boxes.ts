@@ -9,7 +9,7 @@ import {
 } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs';
 import { hexToBytes, objectToBytes, type ObjectInput } from './utils';
-import { buildRegisters, encodeContent, type ContentOptions } from './registers';
+import { buildRegisters, encodeContent, encodeObject, type ContentOptions, type ObjectMode } from './registers';
 import { type RPBox } from '$lib/ReputationProof';
 
 declare const ergo: any;
@@ -44,6 +44,8 @@ export interface OutputConfig {
     /** Object pointer (default: from first input box) */
     /** The object (R5): a Uint8Array or `{ hex }`. Default: the object of the first input box. */
     object_pointer?: ObjectInput;
+    /** The mode of R5 for a new `object_pointer`: `raw`, `digest` or `auto` (default). */
+    object_mode?: ObjectMode;
 
     /** Polarization: true = positive, false = negative (default: from first input) */
     polarization?: boolean;
@@ -219,7 +221,10 @@ async function _build_update_boxes(
 
         // Resolve register values (use config or fallback to first input)
         const typeId = config.type_id ?? firstInput.type.id;
-        const objectPointer = config.object_pointer ?? { hex: firstInput.object_pointer };
+        // Without a new object, the output keeps the R5 and the mode of the first input.
+        const object = config.object_pointer
+            ? encodeObject(objectToBytes(config.object_pointer), config.object_mode)
+            : { digest: firstInput.object_mode === "digest", r5: objectToBytes({ hex: firstInput.object_pointer }) };
         const polarization = config.polarization ?? firstInput.polarization;
         const isLocked = config.is_locked ?? false;
 
@@ -232,7 +237,7 @@ async function _build_update_boxes(
         // Set registers
         const registers = buildRegisters({
             type_id: typeId,
-            object: objectToBytes(objectPointer),
+            object,
             locked: isLocked,
             owner: propositionBytes,
             positive: polarization,

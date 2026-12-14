@@ -10,7 +10,7 @@ import {
 import { ergo_tree_address } from './envs';
 import { hexToBytes } from './utils';
 import { PROOF_DESCRIPTION_TYPE_ID } from './descriptors';
-import { buildRegisters, encodeContent, type ContentOptions } from './registers';
+import { buildRegisters, encodeContent, encodeObject, type ContentOptions } from './registers';
 import { type Signer, type SignerResult, NautilusSigner } from './signer';
 
 /**
@@ -80,13 +80,13 @@ async function _build_create_proof(
     // R4 = type_id: the digest of the formal of the type. By default it is PROOF_DESCRIPTION_TYPE_ID:
     //      the reserve box holds the opinion of the proof about itself, which describes the proof.
     // R5 = firstInputBoxId, the id of the proof token: this makes the box a reserve box
-    // R6 = (false, id): not locked, and the mode of R9
+    // R6 = (false, (false, content_digest)): not locked, R5 raw, and the mode of R9
     // R7 = creator's proposition bytes
     // R8 = true (positive)
     // R9 = content, or its digest
     const new_registers = buildRegisters({
         type_id,
-        object: hexToBytes(firstInputBoxId) ?? new Uint8Array(),
+        object: encodeObject(hexToBytes(firstInputBoxId) ?? new Uint8Array(), "raw"),
         locked: false,
         owner: propositionBytes,
         positive: true,

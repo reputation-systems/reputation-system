@@ -68,7 +68,7 @@ describe('fetchMainBox', () => {
           additionalRegisters: {
             R4: { serializedValue: '0e20' + typeId, renderedValue: typeId },
             R5: { serializedValue: '0e20' + reputationTokenId, renderedValue: reputationTokenId },
-            R6: { serializedValue: r6Hex(false, false), renderedValue: '(false, false)' },
+            R6: { serializedValue: r6Hex(false, false, false), renderedValue: '(false, false)' },
             R8: { serializedValue: '0101', renderedValue: 'true' }
           },
           index: 0,

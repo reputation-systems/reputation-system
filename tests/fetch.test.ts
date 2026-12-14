@@ -1,3 +1,4 @@
+import { blake2b256 } from "@fleet-sdk/crypto";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { SColl, SByte } from "@fleet-sdk/serializer";
 import { searchBoxes, fetchByOpinionId } from "$lib/fetch";
@@ -62,9 +63,27 @@ describe("the object of an opinion (issue 19)", () => {
         const bodies = mockExplorer([]);
         for await (const _ of searchBoxes("https://x", undefined, undefined, new TextEncoder().encode("cafe"))) void _;
         for await (const _ of searchBoxes("https://x", undefined, undefined, { hex: "cafe" })) void _;
+        // One search for each form of the object: the object (R5 raw) and its digest (R5 digest).
+        expect(bodies.length).to.equal(4);
         expect(bodies[0].registers.R5).to.equal(serializedToRendered(SColl(SByte, new TextEncoder().encode("cafe")).toHex()));
-        expect(bodies[1].registers.R5).to.equal(serializedToRendered(SColl(SByte, Uint8Array.from([0xca, 0xfe])).toHex()));
-        expect(bodies[0].registers.R5).to.not.equal(bodies[1].registers.R5);
+        expect(bodies[2].registers.R5).to.equal(serializedToRendered(SColl(SByte, Uint8Array.from([0xca, 0xfe])).toHex()));
+        expect(bodies[0].registers.R5).to.not.equal(bodies[2].registers.R5);
+    });
+
+    it("searchBoxes asks for the digest of the object too, and keeps each box in its own mode", async () => {
+        const object = Uint8Array.from([0xca, 0xfe]);
+        const digest = blake2b256(object);
+        const raw = apiBox("11".repeat(32), r6Hex(false, false, false), "");
+        const inDigest = apiBox("22".repeat(32), r6Hex(false, true, false), "");
+        // The mock gives the same three boxes to each search. The first search is for R5 raw and keeps
+        // only the box in mode raw. The second is for R5 digest and keeps the boxes in mode digest.
+        const wrongInRaw = apiBox("33".repeat(32), r6Hex(false, true, false), "");
+        const bodies = mockExplorer([raw, wrongInRaw, inDigest]);
+        const pages: string[][] = [];
+        for await (const page of searchBoxes("https://x", undefined, undefined, object)) pages.push(page.map((b) => b.boxId));
+        expect(bodies[0].registers.R5).to.equal(serializedToRendered(SColl(SByte, object).toHex()));
+        expect(bodies[1].registers.R5).to.equal(serializedToRendered(SColl(SByte, digest).toHex()));
+        expect(pages).to.deep.equal([["11".repeat(32)], ["33".repeat(32), "22".repeat(32)]]);
     });
 
     it("searchBoxes rejects a plain string as the object", async () => {
@@ -77,9 +96,9 @@ describe("the object of an opinion (issue 19)", () => {
 
 describe("fetchByOpinionId", () => {
     it("searches R9 = id for each given type and keeps only the boxes in mode id", async () => {
-        const inId = apiBox("11".repeat(32), r6Hex(false, true), idHex);
+        const inId = apiBox("11".repeat(32), r6Hex(false, false, true), idHex);
         // same bytes in R9, but in mode inline: the content of 32 bytes, not an id
-        const inline = apiBox("22".repeat(32), r6Hex(false, false), idHex);
+        const inline = apiBox("22".repeat(32), r6Hex(false, false, false), idHex);
         const bodies = mockExplorer([inId, inline]);
 
         const boxes = await fetchByOpinionId("https://x", [PLAIN_TEXT_TYPE_ID, "dd".repeat(32)], id);

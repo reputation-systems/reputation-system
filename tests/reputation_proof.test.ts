@@ -38,9 +38,9 @@ function uint8ArrayToHex(bytes: Uint8Array): string {
 const REPUTATION_PROOF_SOURCE = fs.readFileSync(path.resolve(__dirname, "../src/lib/contracts/reputation_proof.es"), "utf-8");
 const reputationProofErgoTree = compile(REPUTATION_PROOF_SOURCE, { version: 1 });
 
-// The pair (locked, id) of R6
-function r6(locked: boolean, id: boolean): string {
-    return SConstant(SPair(SBool(locked), SBool(id)));
+// R6: (locked, (object_digest, content_digest))
+function r6(locked: boolean, id: boolean, objectDigest = false): string {
+    return SConstant(SPair(SBool(locked), SPair(SBool(objectDigest), SBool(id))));
 }
 
 describe("Reputation Proof Contract Tests", () => {
@@ -509,10 +509,10 @@ describe("Reputation Proof Contract Tests", () => {
     expect(reputationProofErgoTree.toHex()).to.equal(protocol_ergo_tree);
   });
 
-  describe("locked boxes and modes (R6 = (locked, id))", () => {
+  describe("locked boxes and modes (R6 = (locked, (object_digest, content_digest)))", () => {
     const content = SColl(SByte, stringToBytes("utf8", "the content")).toHex();
 
-    function addLockedBox(tokenId: string, polarity: boolean, locked: boolean, id = false) {
+    function addLockedBox(tokenId: string, polarity: boolean, locked: boolean, id = false, objectDigest = false) {
       reputationProofContract.addUTxOs({
         creationHeight: mockChain.height,
         ergoTree: reputationProofErgoTree.toHex(),
@@ -521,7 +521,7 @@ describe("Reputation Proof Contract Tests", () => {
         additionalRegisters: {
           R4: SColl(SByte, hexToBytes(typeId) ?? "").toHex(),
           R5: SString("object"),
-          R6: r6(locked, id),
+          R6: r6(locked, id, objectDigest),
           R7: getCorrectR7(creator),
           R8: booleanToSerializer(polarity),
           R9: content,
@@ -596,6 +596,26 @@ describe("Reputation Proof Contract Tests", () => {
         .addTokens([{ tokenId, amount: 100n }])
         .setAdditionalRegisters({ ...box.additionalRegisters, R9: SString("another content") });
       expect(spend(box, [out])).to.be.false;
+    });
+
+    it("keeps the mode of R5 of a locked box: the owner cannot change an object into its digest", () => {
+      const tokenId = generateTokenId("locked-object-mode");
+      const box = addLockedBox(tokenId, true, true, false, false);
+      const out = (r6value: string) =>
+        new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+          .addTokens([{ tokenId, amount: 100n }])
+          .setAdditionalRegisters({ ...box.additionalRegisters, R6: r6value });
+      expect(spend(box, [out(r6(true, false, true))])).to.be.false; // object_digest changes
+      expect(spend(box, [out(r6(true, false, false))])).to.be.true; // the same R6
+    });
+
+    it("lets the owner of an unlocked box in mode digest change R5 and its mode", () => {
+      const tokenId = generateTokenId("unlocked-object-digest");
+      const box = addLockedBox(tokenId, true, false, false, true);
+      const out = new OutputBuilder(SAFE_MIN_BOX_VALUE, reputationProofContract.address)
+        .addTokens([{ tokenId, amount: 100n }])
+        .setAdditionalRegisters({ ...box.additionalRegisters, R5: SString("another"), R6: r6(false, false, false) });
+      expect(spend(box, [out])).to.be.true;
     });
 
     it("keeps the digest of the content of a locked box in mode id", () => {

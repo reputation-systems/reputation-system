@@ -2,11 +2,11 @@
  * The registers of a box of a reputation proof (see `descriptors/ergo-reputation-proof.descriptor`).
  *
  *   R4: Coll[Byte]          digest of the formal of the opinion type
- *   R5: Coll[Byte]          object of the opinion
- *   R6: (Boolean, Boolean)  (locked, id)
+ *   R5: Coll[Byte]          object of the opinion (object_digest is false) or the digest of the object (true)
+ *   R6: (Boolean, (Boolean, Boolean))  (locked, (object_digest, content_digest))
  *   R7: Coll[Byte]          propositionBytes of the owner
  *   R8: Boolean             positive
- *   R9: Coll[Byte]          content (id is false) or the digest of the content (id is true)
+ *   R9: Coll[Byte]          content (content_digest is false) or the digest of the content (true)
  */
 import { SConstant } from "@fleet-sdk/core";
 import { SBool, SByte, SColl, SPair } from "@fleet-sdk/serializer";
@@ -23,6 +23,15 @@ export const MAX_INLINE_CONTENT_BYTES = 2048;
 export type ContentMode = "inline" | "id" | "auto";
 
 /**
+ * The most bytes of object that `auto` mode keeps in R5. A bigger object goes in mode `digest`:
+ * R5 holds its blake2b-256 digest. The objects of the types of a node have 32 bytes.
+ */
+export const MAX_RAW_OBJECT_BYTES = 1024;
+
+/** `raw`: R5 is the object. `digest`: R5 is the digest of the object. `auto`: raw if it fits. */
+export type ObjectMode = "raw" | "digest" | "auto";
+
+/**
  * A source of content by digest. In mode `id`, R9 holds the digest of the content, and the
  * content goes in another place. An application gives its own store (for example, the
  * FILE_SOURCE boxes of the source application).
@@ -35,6 +44,8 @@ export interface ContentStore {
 }
 
 export interface ContentOptions {
+    /** `raw`, `digest`, or `auto` (default): the mode of R5. */
+    object_mode?: ObjectMode;
     /** `inline` (default if the content fits), `id`, or `auto`. Default: `auto`. */
     content_mode?: ContentMode;
     /** Where the content goes in mode `id`. */
@@ -42,7 +53,7 @@ export interface ContentOptions {
 }
 
 export interface EncodedContent {
-    /** The second Boolean of R6. */
+    /** content_digest: the third Boolean of R6. */
     id: boolean;
     /** The value of R9: the content, or its digest. */
     r9: Uint8Array;
@@ -52,6 +63,28 @@ export interface EncodedContent {
 
 export function digestOf(bytes: Uint8Array): string {
     return uint8ArrayToHex(blake2b256(bytes));
+}
+
+export interface EncodedObject {
+    /** object_digest: the second Boolean of R6. */
+    digest: boolean;
+    /** The value of R5: the object, or its digest. */
+    r5: Uint8Array;
+}
+
+/** Chooses the mode of R5 for an object. */
+export function encodeObject(object: Uint8Array, mode: ObjectMode = "auto"): EncodedObject {
+    const digest = mode === "digest" || (mode === "auto" && object.length > MAX_RAW_OBJECT_BYTES);
+    return digest ? { digest: true, r5: blake2b256(object) } : { digest: false, r5: object };
+}
+
+/**
+ * The key of an object: the digest of the object, in base 16. Boxes of one object have one key
+ * in the two modes. `r5` is the value of R5, and `object_digest` is the flag of R6.
+ */
+export function objectKey(r5: Uint8Array | string, object_digest: boolean): string {
+    const bytes = typeof r5 === "string" ? hexToBytes(r5) ?? new Uint8Array() : r5;
+    return object_digest ? uint8ArrayToHex(bytes) : uint8ArrayToHex(blake2b256(bytes));
 }
 
 /** The bytes of a content: an object is JSON, a string is UTF-8, null is empty. */
@@ -90,19 +123,30 @@ export async function encodeContent(
     return { id: true, r9: hexToBytes(digest)!, content: bytes };
 }
 
-/** R6 as a serialized value. */
-export function r6Hex(locked: boolean, id: boolean): string {
-    return SConstant(SPair(SBool(locked), SBool(id)));
+/** R6 as a serialized value: (locked, (object_digest, content_digest)). */
+export function r6Hex(locked: boolean, object_digest: boolean, content_digest: boolean): string {
+    return SConstant(SPair(SBool(locked), SPair(SBool(object_digest), SBool(content_digest))));
 }
 
-const R6_BY_HEX = new Map<string, { locked: boolean; id: boolean }>(
+export interface R6 {
+    locked: boolean;
+    object_digest: boolean;
+    content_digest: boolean;
+}
+
+const R6_BY_HEX = new Map<string, R6>(
     [false, true].flatMap((locked) =>
-        [false, true].map((id) => [r6Hex(locked, id), { locked, id }] as const),
+        [false, true].flatMap((object_digest) =>
+            [false, true].map(
+                (content_digest) =>
+                    [r6Hex(locked, object_digest, content_digest), { locked, object_digest, content_digest }] as const,
+            ),
+        ),
     ),
 );
 
-/** Reads R6 from its serialized value. Null if it is not a pair of Booleans. */
-export function parseR6(serialized: string | undefined | null): { locked: boolean; id: boolean } | null {
+/** Reads R6 from its serialized value. Null if it is not (Boolean, (Boolean, Boolean)). */
+export function parseR6(serialized: string | undefined | null): R6 | null {
     if (!serialized) return null;
     return R6_BY_HEX.get(serialized.toLowerCase()) ?? null;
 }
@@ -110,8 +154,8 @@ export function parseR6(serialized: string | undefined | null): { locked: boolea
 export interface RegistersInput {
     /** R4: digest of the formal of the type, in base 16. */
     type_id: string;
-    /** R5: the bytes of the object. */
-    object: Uint8Array;
+    /** R5: the object, or its digest, with its mode. */
+    object: EncodedObject;
     locked: boolean;
     /** The propositionBytes of the owner. */
     owner: Uint8Array;
@@ -127,8 +171,8 @@ export function buildRegisters(input: RegistersInput) {
     }
     return {
         R4: SColl(SByte, type).toHex(),
-        R5: SColl(SByte, input.object).toHex(),
-        R6: r6Hex(input.locked, input.content.id),
+        R5: SColl(SByte, input.object.r5).toHex(),
+        R6: r6Hex(input.locked, input.object.digest, input.content.id),
         R7: SColl(SByte, input.owner).toHex(),
         R8: SBool(input.positive).toHex(),
         R9: SColl(SByte, input.content.r9).toHex(),

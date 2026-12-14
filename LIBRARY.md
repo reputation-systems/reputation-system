@@ -30,10 +30,11 @@ interface RPBox {
     type: OpinionType;
     token_id: string;
     token_amount: number;
-    object_pointer: string; // R5, in base 16: the id of the proof itself (reserve box) or the object of the opinion
+    object_pointer: string; // R5, in base 16: the id of the proof itself (reserve box), the object of the opinion, or the digest of the object
+    object_mode: 'raw' | 'digest'; // R6: R5 is the object, or its digest
     is_locked: boolean;     // R6, first Boolean: true if the box is locked
     polarization: boolean;  // R8: true for positive, false for negative
-    content_mode: 'inline' | 'id'; // R6, second Boolean: R9 is the content, or its digest
+    content_mode: 'inline' | 'id'; // R6: R9 is the content, or its digest
     content_digest: string | null; // R9 in mode id (base 16)
     content: object | string | null; // R9 in mode inline. Null in mode id until `resolveBoxContent` gets it
 }
@@ -61,6 +62,7 @@ interface ContentStore {
     resolve(digest: string): Promise<Uint8Array | null>;
 }
 interface ContentOptions {
+    object_mode?: 'raw' | 'digest' | 'auto'; // default 'auto': mode digest if the object is over MAX_RAW_OBJECT_BYTES
     content_mode?: 'inline' | 'id' | 'auto'; // default 'auto': mode id if the content is over MAX_INLINE_CONTENT_BYTES
     content_store?: ContentStore;
 }
@@ -263,7 +265,7 @@ async function* searchBoxes(
     token_id?: string,
     type_id?: string,     // digest of the formal of the type (R4)
     object_pointer?: ObjectInput,   // Uint8Array or { hex }
-    is_locked?: boolean,  // filtered on the client: R6 is a pair and the explorer cannot filter it
+    is_locked?: boolean,  // filtered on the client: the explorer cannot filter one Boolean of R6
     polarization?: boolean,
     content?: string | object | Uint8Array,   // text and JSON are UTF-8; bytes are the exact R9
     owner_ergotree?: string,

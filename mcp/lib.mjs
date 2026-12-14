@@ -43,7 +43,7 @@ export function makeSigner() {
 /**
  * Fetch a reputation-proof box by id and shape it into the RPBox `main_box`
  * that `create_opinion_with_signer` consumes. R4 is the digest of the formal of its
- * type, and R6 is the pair (locked, id): the library reads both.
+ * type, and R6 is (locked, (object_digest, content_digest)): the library reads both.
  */
 export async function fetchMainBox(mainBoxId) {
   if (!/^[0-9a-fA-F]{64}$/.test(mainBoxId || '')) {
@@ -60,7 +60,7 @@ export async function fetchMainBox(mainBoxId) {
 
   const main_box = convertToRPBox(box, reputationTokenId, typeRegistry());
   if (!main_box) {
-    throw new Error(`Box ${mainBoxId} is not a valid box of the reputation proof protocol (R4, R5 and R6 as a pair of Booleans).`);
+    throw new Error(`Box ${mainBoxId} is not a valid box of the reputation proof protocol (R4, R5 and R6 as (Boolean, (Boolean, Boolean))).`);
   }
   return main_box;
 }

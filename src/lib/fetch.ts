@@ -6,6 +6,7 @@ import { convertToRPBox } from "./proofFetch";
 import { typeRegistry } from "./descriptors";
 import { parseR6, resolveContent, type ContentStore } from "./registers";
 import { stringToBytes } from "@scure/base";
+import { blake2b256 } from "@fleet-sdk/crypto";
 
 
 const LIMIT_PER_PAGE = 100;
@@ -47,7 +48,11 @@ export async function getTimestampFromBlockId(explorerUri: string, blockId: stri
 /**
  * Generic search function for boxes with specific R4 and R5 values.
  * `type_id` is the digest of the formal of the type (R4). `object_pointer` is a Uint8Array or `{ hex }`; `content` as a Uint8Array is the exact R9. `is_locked` is checked on the client:
- * R6 is a pair of Booleans, and the explorer cannot filter by one of them.
+ * R6 is a pair with the Booleans inside, and the explorer cannot filter by one of them.
+ *
+ * An object has two forms in R5: the object (mode raw) and its digest (mode digest). With
+ * `object_pointer`, the search asks for the two forms, one after the other, and it checks the
+ * mode of each box. `offset` and `limit` apply to each form.
  */
 export async function* searchBoxes(
     explorerUri: string,
@@ -66,11 +71,8 @@ export async function* searchBoxes(
     if (type_id) {
         registers["R4"] = serializedToRendered(SColl(SByte, hexToBytes(type_id) ?? "").toHex());
     }
-    if (object_pointer && objectToBytes(object_pointer).length > 0) {
-        registers["R5"] = serializedToRendered(SColl(SByte, objectToBytes(object_pointer)).toHex());
-    }
-    // R6 is a pair (locked, id): the explorer cannot filter by one of its Booleans.
-    // `is_locked` is checked on each box after the search.
+    // R6 is (locked, (object_digest, content_digest)): the explorer cannot filter by one of its Booleans.
+    // `is_locked` and the mode of R5 are checked on each box after the search.
     if (owner_ergotree) {
         const userAddress = ErgoAddress.fromBase58(owner_ergotree);
         const propositionBytes = hexToBytes(userAddress.ergoTree);
@@ -89,6 +91,29 @@ export async function* searchBoxes(
         registers["R9"] = serializedToRendered(SColl(SByte, bytes).toHex());
     }
 
+    const object = object_pointer ? objectToBytes(object_pointer) : new Uint8Array();
+    const forms: { r5?: Uint8Array; digest?: boolean }[] = object.length > 0
+        ? [{ r5: object, digest: false }, { r5: blake2b256(object), digest: true }]
+        : [{}];
+
+    for (const form of forms) {
+        const formRegisters = form.r5
+            ? { ...registers, R5: serializedToRendered(SColl(SByte, form.r5).toHex()) }
+            : registers;
+        yield* searchPages(explorerUri, token_id, formRegisters, form.digest, is_locked, limit, offset);
+    }
+}
+
+/** One search of the explorer for one set of registers. `object_digest` is the expected mode of R5. */
+async function* searchPages(
+    explorerUri: string,
+    token_id: string | undefined,
+    registers: any,
+    object_digest: boolean | undefined,
+    is_locked: boolean | undefined,
+    limit: number | undefined,
+    offset: number,
+): AsyncGenerator<ApiBox[]> {
     let currentOffset = offset;
     let totalYielded = 0;
     let moreDataAvailable = true;
@@ -126,9 +151,13 @@ export async function* searchBoxes(
                 continue;
             }
 
-            const items: ApiBox[] = is_locked === undefined
-                ? jsonData.items
-                : jsonData.items.filter((b: ApiBox) => parseR6(b.additionalRegisters.R6?.serializedValue)?.locked === is_locked);
+            const items: ApiBox[] = jsonData.items.filter((b: ApiBox) => {
+                if (is_locked === undefined && object_digest === undefined) return true;
+                const r6 = parseR6(b.additionalRegisters.R6?.serializedValue);
+                if (!r6) return false;
+                return (is_locked === undefined || r6.locked === is_locked) &&
+                    (object_digest === undefined || r6.object_digest === object_digest);
+            });
             if (items.length > 0) yield items;
             totalYielded += jsonData.items.length;
             currentOffset += jsonData.items.length;
@@ -268,7 +297,7 @@ export async function updateReputationProofList(
                     const current_box = convertToRPBox(box as any, rep_token_id, availableTypes);
                     if (!current_box) continue;
 
-                    if (current_box.object_pointer === proof.token_id) {
+                    if (current_box.object_pointer === proof.token_id && current_box.object_mode === 'raw') {
                         if (!proof.types.some(t => t.id === current_box.type.id)) {
                             proof.types.push(current_box.type);
                         }
@@ -337,7 +366,7 @@ export async function fetchByOpinionId(
         )) {
             for (const box of page) {
                 // Not the digest of the content: the explorer matches R9 as bytes, mode inline is not an id.
-                if (parseR6(box.additionalRegisters.R6?.serializedValue)?.id !== true) continue;
+                if (parseR6(box.additionalRegisters.R6?.serializedValue)?.content_digest !== true) continue;
                 const tokenId = box.assets?.[0]?.tokenId;
                 if (!tokenId) continue;
                 const rpbox = convertToRPBox(box as any, tokenId, availableTypes);

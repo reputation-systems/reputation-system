@@ -59,21 +59,23 @@ The proof is a token. Each box of the proof holds the proof token as its first t
 | --- | --- | --- |
 | **Token(0)** | `(Coll[Byte], Long)` | `(proofTokenId, amount)`: the proof token. The amount is the weight. |
 | **R4** | `Coll[Byte]` | The digest of the formal of the opinion type. |
-| **R5** | `Coll[Byte]` | The object of the opinion, as the type gives it. If R5 is the proof token id, the box is a reserve box. |
-| **R6** | `(Boolean, Boolean)` | `(locked, id)`. `locked`: the box is locked. `id`: the mode of R9. |
+| **R5** | `Coll[Byte]` | The object of the opinion, as the type gives it (mode raw), or the digest of the object (mode digest). If R5 is the proof token id, the box is a reserve box. |
+| **R6** | `(Boolean, (Boolean, Boolean))` | `(locked, (object_digest, content_digest))`. `locked`: the box is locked. `object_digest`: the mode of R5. `content_digest`: the mode of R9. |
 | **R7** | `Coll[Byte]` | The `propositionBytes` of the owner. |
 | **R8** | `Boolean` | `true` for a positive opinion. |
 | **R9** | `Coll[Byte]` | The content (mode inline), or the digest of the content (mode id). |
 
-**Mode of R9.** In mode **inline** (`id` is `false`), R9 holds the content with no change. A box holds at most 4096 bytes. When the content does not fit, the publisher uses mode **id** (`id` is `true`): R9 holds the blake2b-256 digest of the content, and the content goes in another place. The library selects the mode with `content_mode` (`inline`, `id` or `auto`), and `auto` is the default. In mode `id`, the application gives a `ContentStore`, a source of content by digest. For example, the FILE_SOURCE boxes of `source-application` can be one. A reader uses the bytes of a store only if their digest is R9. If it cannot get the content, the other registers of the box still count.
+**Mode of R5.** In mode **raw** (`object_digest` is `false`), R5 holds the object with no change. In mode **digest** (`object_digest` is `true`), R5 holds the blake2b-256 digest of the object. Use it when the object does not fit in the box, for example a large public key. The library selects the mode with `object_mode` (`raw`, `digest` or `auto`), and `auto` is the default: it uses mode digest above `MAX_RAW_OBJECT_BYTES`. One object is one object in the two modes: its key is the digest of the object (`objectKey`). A search with `object_pointer` asks for the two forms. The object is not in the box in mode digest, so a reader gets it from another source, or it knows only the digest.
+
+**Mode of R9.** In mode **inline** (`content_digest` is `false`), R9 holds the content with no change. A box holds at most 4096 bytes. When the content does not fit, the publisher uses mode **id** (`content_digest` is `true`): R9 holds the blake2b-256 digest of the content, and the content goes in another place. The library selects the mode with `content_mode` (`inline`, `id` or `auto`), and `auto` is the default. In mode `id`, the application gives a `ContentStore`, a source of content by digest. For example, the FILE_SOURCE boxes of `source-application` can be one. A reader uses the bytes of a store only if their digest is R9. If it cannot get the content, the other registers of the box still count.
 
 **Spending rules.**
 
 * **Owner path.** The transaction has an input with the `propositionBytes` of R7 (the script of that input checks the signature). The boxes of the proof in the outputs have the same total amount of the proof token, at least the same total amount of each other token, and at least the same total nanoERG as the boxes of the proof in the inputs. No data input is needed.
-* **Locked box.** If `locked` is `true`, the transaction also makes a box of the proof with the same R4, R5, R6, R8 and R9. So the owner cannot unlock the box, cannot change its mode, cannot change its content, and cannot change the polarity of its opinion.
+* **Locked box.** If `locked` is `true`, the transaction also makes a box of the proof with the same R4, R5, R6, R8 and R9. So the owner cannot unlock the box, cannot change its modes, cannot change its content, and cannot change the polarity of its opinion.
 * **ERG top-up path (public).** Anyone can spend a box if the transaction makes exactly one box with the same ErgoTree, the same tokens, the same registers R4 to R9, and at least the same nanoERG.
 
-**Searching.** The explorer search (`POST /api/v1/boxes/unspent/search`) matches R4, R5 and R8 by their value. R6 is one value, a pair, so the explorer cannot filter by `locked` or by `id` alone: the library filters these on the client.
+**Searching.** The explorer search (`POST /api/v1/boxes/unspent/search`) matches R4, R5 and R8 by their value. R6 is one value, so the explorer cannot filter by one of its Booleans: the library filters `locked` and the mode of R5 on the client.
 
 ### 2.2.1. Ids of concepts, proof pointers and opinion ids
 

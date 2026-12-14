@@ -1,4 +1,5 @@
 import { type Amount, type Box } from "@fleet-sdk/core";
+import { objectKey } from "./registers";
 import { get } from 'svelte/store';
 import { proofs, compute_deep_level } from "./store";
 import { stringToRendered } from "./utils";
@@ -59,7 +60,10 @@ export interface RPBox {
     type: OpinionType;
     token_id: string;
     token_amount: number;
+    /** R5 in base 16: the object (mode `raw`), or the digest of the object (mode `digest`). */
     object_pointer: string;
+    /** Mode of R5: `raw` (R5 is the object) or `digest` (R5 is the digest of the object). */
+    object_mode: "raw" | "digest";
     is_locked: boolean;
     polarization: boolean;
     /** Mode of R9: `inline` (R9 is the content) or `id` (R9 is the digest of the content). */
@@ -116,6 +120,8 @@ function computeBoxReputation(
     if (box.type.formal === "") return 0.00;
 
     if (parent_proof.types.some(t => t.isRepProof)) {
+        // The object of a box that points to a proof is the id of the proof: R5 in mode raw.
+        if (box.object_mode === "digest") return 0.00;
         const pointed_token_id = box.object_pointer;
         if (pointed_token_id === parent_proof.token_id) return 0.00;
 
@@ -127,6 +133,8 @@ function computeBoxReputation(
             return 0.00;
         }
     } else {
-        return box.object_pointer === target_object_pointer ? 1.00 : 0.00;
+        // One object has one key in the two modes of R5.
+        const boxKey = objectKey(box.object_pointer, box.object_mode === "digest");
+        return boxKey === objectKey(target_object_pointer, false) ? 1.00 : 0.00;
     }
 }

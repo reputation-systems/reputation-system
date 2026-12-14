@@ -9,7 +9,7 @@ import {
 import { parse as sparse } from '@fleet-sdk/serializer';
 import { ergo_tree_address } from './envs';
 import { hexToBytes, objectToBytes } from './utils';
-import { buildRegisters, encodeContent, type ContentOptions, type EncodedContent } from './registers';
+import { buildRegisters, encodeContent, encodeObject, type ContentOptions, type EncodedContent } from './registers';
 import { type RPBox } from '$lib/ReputationProof';
 
 declare const ergo: any;
@@ -138,7 +138,8 @@ async function _build_update_opinion(
     // Registers of the opinion box
     const opinion_registers = buildRegisters({
         type_id: opinion_box.type.id,
-        object: objectToBytes({ hex: opinion_box.object_pointer }),
+        // The object keeps its mode: in mode digest, R5 is the digest and nobody can get the object back.
+        object: { digest: opinion_box.object_mode === "digest", r5: objectToBytes({ hex: opinion_box.object_pointer }) },
         locked: finalIsLocked,
         owner: propositionBytes,
         positive: finalPolarization,

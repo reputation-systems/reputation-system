@@ -9,7 +9,7 @@ import {
 } from '@fleet-sdk/core';
 import { ergo_tree_address } from './envs';
 import { hexToBytes, objectToBytes, type ObjectInput } from './utils';
-import { buildRegisters, encodeContent, type ContentOptions } from './registers';
+import { buildRegisters, encodeContent, encodeObject, type ContentOptions } from './registers';
 import { type RPBox } from '$lib/ReputationProof';
 import { type Signer, type SignerResult, NautilusSigner } from './signer';
 
@@ -90,7 +90,7 @@ async function _build_create_opinion(
 
     const new_registers = buildRegisters({
         type_id,
-        object: objectToBytes(object_pointer),
+        object: encodeObject(objectToBytes(object_pointer), options.object_mode),
         locked: is_locked,
         owner: propositionBytes,
         positive: polarization,

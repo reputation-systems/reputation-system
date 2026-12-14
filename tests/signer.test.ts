@@ -104,7 +104,7 @@ describe("Signer abstraction", () => {
       additionalRegisters: {
         R4: SColl(SByte, hexToBytes(PROOF_DESCRIPTION_TYPE_ID) ?? "").toHex(),
         R5: SColl(SByte, hexToBytes(reputationTokenId) ?? "").toHex(),
-        R6: r6Hex(false, false),
+        R6: r6Hex(false, false, false),
         R7: getR7(creator),
         R8: booleanToSerializer(true),
         R9: SString(JSON.stringify({ name: "creator profile" })),
@@ -163,7 +163,7 @@ describe("Signer abstraction", () => {
     expect(opinionBox!.additionalRegisters.R4).to.equal(
       SColl(SByte, hexToBytes(typeId) ?? "").toHex()
     );
-    expect(opinionBox!.additionalRegisters.R6).to.equal(r6Hex(false, false));
+    expect(opinionBox!.additionalRegisters.R6).to.equal(r6Hex(false, false, false));
   });
 
   function mainBoxOf(): any {
@@ -210,7 +210,7 @@ describe("Signer abstraction", () => {
     expect(result.kind).to.equal("submitted");
     const opinionBox = reputationProofContract.utxos.toArray().find((b) => b.assets[0]?.amount === 10n)!;
     const digest = digestOf(stringToBytes("utf8", large));
-    expect(opinionBox.additionalRegisters.R6).to.equal(r6Hex(true, true));
+    expect(opinionBox.additionalRegisters.R6).to.equal(r6Hex(true, false, true));
     expect(opinionBox.additionalRegisters.R9).to.equal(SColl(SByte, hexToBytes(digest) ?? new Uint8Array()).toHex());
     expect(published.has(digest)).to.be.true;
   });

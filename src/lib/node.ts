@@ -85,13 +85,16 @@ export {
 } from './descriptors';
 export {
     MAX_INLINE_CONTENT_BYTES,
+    MAX_RAW_OBJECT_BYTES,
     encodeContent,
+    encodeObject,
+    objectKey,
     resolveContent,
     parseR6,
     r6Hex,
     digestOf
 } from './registers';
-export type { ContentStore, ContentOptions, ContentMode } from './registers';
+export type { ContentStore, ContentOptions, ContentMode, ObjectMode, EncodedObject, R6 } from './registers';
 
 // --- Types ---
 export type { ObjectInput } from './utils';

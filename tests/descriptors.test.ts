@@ -20,7 +20,7 @@ import {
     PROOF_BY_TOKEN_TYPE_ID,
 } from "$lib/descriptors";
 import { readFileSync } from "node:fs";
-import { encodeContent, parseR6, r6Hex, digestOf, resolveContent, MAX_INLINE_CONTENT_BYTES, type ContentStore } from "$lib/registers";
+import { encodeContent, encodeObject, objectKey, MAX_RAW_OBJECT_BYTES, parseR6, r6Hex, digestOf, resolveContent, MAX_INLINE_CONTENT_BYTES, type ContentStore } from "$lib/registers";
 import { convertToRPBox } from "$lib/proofFetch";
 import { SColl, SByte } from "@fleet-sdk/serializer";
 import { hexToBytes, uint8ArrayToHex } from "$lib/utils";
@@ -62,11 +62,31 @@ describe("descriptors", () => {
 });
 
 describe("registers", () => {
-    it("reads R6 as a pair of Booleans, and not as a Boolean", () => {
-        for (const locked of [false, true]) for (const id of [false, true]) {
-            expect(parseR6(r6Hex(locked, id))).to.deep.equal({ locked, id });
+    it("reads R6 as (locked, (object_digest, content_digest)), and not as an older value", () => {
+        for (const locked of [false, true]) for (const object_digest of [false, true]) for (const content_digest of [false, true]) {
+            expect(parseR6(r6Hex(locked, object_digest, content_digest))).to.deep.equal({ locked, object_digest, content_digest });
         }
-        expect(parseR6("0100")).to.equal(null); // the old R6: a Boolean
+        expect(parseR6("0100")).to.equal(null); // the first R6: a Boolean
+        expect(parseR6("550001")).to.equal(null); // the second R6: a pair of Booleans
+    });
+
+    it("keeps a short object in mode raw and a large one in mode digest", () => {
+        const short = new Uint8Array(32).fill(7);
+        expect(encodeObject(short)).to.deep.equal({ digest: false, r5: short });
+        const large = new Uint8Array(MAX_RAW_OBJECT_BYTES + 1).fill(9);
+        const encoded = encodeObject(large);
+        expect(encoded.digest).to.equal(true);
+        expect(encoded.r5.length).to.equal(32);
+        expect(encodeObject(short, "digest").digest).to.equal(true);
+        expect(encodeObject(large, "raw")).to.deep.equal({ digest: false, r5: large });
+    });
+
+    it("gives one object the same key in the two modes", () => {
+        const object = new Uint8Array(64).fill(3);
+        const raw = encodeObject(object, "raw");
+        const digest = encodeObject(object, "digest");
+        expect(objectKey(raw.r5, raw.digest)).to.equal(objectKey(digest.r5, digest.digest));
+        expect(objectKey(raw.r5, false)).to.not.equal(objectKey(new Uint8Array(64).fill(4), false));
     });
 
     it("keeps a short content in mode inline and a large one in mode id", async () => {
@@ -108,7 +128,7 @@ describe("convertToRPBox", () => {
     }
 
     it("reads a box in mode inline", () => {
-        const box = convertToRPBox(apiBox(r6Hex(true, false), Buffer.from("hi").toString("hex")), tokenId, typeRegistry())!;
+        const box = convertToRPBox(apiBox(r6Hex(true, false, false), Buffer.from("hi").toString("hex")), tokenId, typeRegistry())!;
         expect(box.is_locked).to.be.true;
         expect(box.content_mode).to.equal("inline");
         expect(box.content).to.equal("hi");
@@ -117,7 +137,7 @@ describe("convertToRPBox", () => {
 
     it("reads a box in mode id: the content is unknown and R9 is its digest", () => {
         const digest = "12".repeat(32);
-        const box = convertToRPBox(apiBox(r6Hex(false, true), digest), tokenId, typeRegistry())!;
+        const box = convertToRPBox(apiBox(r6Hex(false, false, true), digest), tokenId, typeRegistry())!;
         expect(box.content_mode).to.equal("id");
         expect(box.content_digest).to.equal(digest);
         expect(box.content).to.equal(null);
@@ -128,7 +148,7 @@ describe("convertToRPBox", () => {
     });
 
     it("gives the type Unknown to an R4 that it does not know", () => {
-        const box = convertToRPBox(apiBox(r6Hex(false, false), "", "99".repeat(32)), tokenId, typeRegistry())!;
+        const box = convertToRPBox(apiBox(r6Hex(false, false, false), "", "99".repeat(32)), tokenId, typeRegistry())!;
         expect(box.type.name).to.equal("Unknown Type");
         expect(box.type.formal).to.equal("");
     });
